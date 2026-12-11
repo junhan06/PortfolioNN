@@ -1,0 +1,1218 @@
+<!DOCTYPE html>
+<html lang="ko"><head>
+<meta charset="utf-8">
+<title>커리어 타임라인</title>
+<style>
+/* ==========================================================
+   CSS (디자인)
+   ========================================================== */
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #f3f4f6; font-family: system-ui, "Malgun Gothic", sans-serif; color: #1f2633; }
+  body { display: flex; flex-direction: column; padding: 18px; gap: 16px; }
+  /* 페이지 제목 (맨 위) */
+  #page-title { flex: 0 0 auto; margin: -2px 4px -4px; font-size: 20px; font-weight: 800; color: #1f2633; letter-spacing: -.01em;
+                display: flex; align-items: center; justify-content: space-between; }
+  /* 오른쪽 위 저장 버튼: 이 페이지를 다른 이름으로 저장 */
+  #save-btn { font: inherit; font-size: 13px; font-weight: 600; padding: 6px 16px; border-radius: 999px; border: 1.5px solid #2f3e55;
+              background: #fff; color: #2f3e55; cursor: pointer; letter-spacing: 0; }
+  #save-btn:hover { background: #2f3e55; color: #fff; }
+
+  /* 위: 장면 + 제작과정 / 아래: 박스 */
+  /* 최대화(가로) 화면 기준: 위쪽 줄은 낮게, 남는 높이는 아래 세부 내용에 */
+  #top { flex: 0 0 clamp(290px, 33vh, 330px); display: flex; gap: 16px; min-height: 0; }
+  #process { flex: 1 1 auto; min-width: 0; padding: 18px 20px; overflow-y: auto; }
+  #bottom { flex: 1 1 auto; min-height: 0; padding: 18px 20px; overflow-y: auto; }
+
+  /* 카드: 둥근 사각형 */
+  .card { background: #ffffff; border-radius: 16px; box-shadow: 0 1px 2px rgba(30,40,60,.06), 0 6px 20px rgba(30,40,60,.07); }
+  .card-title { margin: 0; font-size: 14px; font-weight: 700; color: #2d3440; letter-spacing: .01em; }
+
+  /* 걷는 장면 (화면 전체) */
+  /* 장면 너비: 46% (오른쪽 ㅇㅇㅇ 칸 54%) */
+  #scene { position: relative; flex: 0 0 46%; min-width: 0; height: 100%; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+  #scene-title { position: absolute; top: 18px; left: 20px; }
+  #progress { position: absolute; top: 16px; right: 18px; font-size: 12px; color: #9aa3b0; }
+  /* 캐릭터 출처: 페이지 맨 아래 오른쪽, 작고 흐리게 */
+  #credit { flex: 0 0 auto; margin: -12px 4px -10px 0; text-align: right; font-size: 10px; color: #cdd2d9; }
+  /* 이전 / 다음 버튼 (오른쪽 아래) */
+  #nav { position: absolute; right: 18px; bottom: 18px; display: flex; gap: 8px; }
+  #nav button {
+    font: inherit; font-size: 14px; font-weight: 600; padding: 9px 20px; border: 0; border-radius: 999px;
+    cursor: pointer; transition: transform .1s, opacity .2s;
+  }
+  #next { background: #2f3e55; color: #fff; box-shadow: 0 3px 10px rgba(40,50,70,.25); }
+  #prev { background: #fff; color: #2f3e55; box-shadow: 0 1px 4px rgba(30,40,60,.15); }
+  #nav button:active { transform: scale(.97); }
+  #nav button:disabled { opacity: .3; cursor: default; }
+  /* 마일스톤: 정거장 점을 선으로 이은 작은 진행 표시. 점을 누르면 그 정거장으로 바로 이동 */
+  #miles { position: absolute; left: 18px; bottom: 30px; display: flex; align-items: center; opacity: .7; transition: opacity .2s; }
+  #miles:hover { opacity: 1; }
+  #miles .m { position: relative; width: 10px; height: 10px; border-radius: 50%; border: 2px solid #c3c9d2; background: #fff;
+    cursor: pointer; padding: 0; flex: 0 0 auto; transition: transform .15s, background .15s, border-color .15s; }
+  #miles .m:hover { transform: scale(1.25); border-color: #4a6fa5; }
+  #miles .m.done { border-color: #4a6fa5; background: #dbe5f2; }
+  #miles .m.on { border-color: #2f3e55; background: #2f3e55; transform: scale(1.25); }
+  #miles .ln { width: 12px; height: 2px; background: #d5dae1; flex: 0 0 auto; }
+  #miles .ln.done { background: #4a6fa5; }
+  #miles.busy .m { cursor: default; }
+  #miles .m::after { content: attr(data-tip); position: absolute; bottom: 18px; left: -4px;
+    white-space: nowrap; font-size: 11px; font-weight: 600; color: #fff; background: #2f3e55; padding: 4px 8px; border-radius: 6px;
+    opacity: 0; pointer-events: none; transition: opacity .15s; }
+  #miles .m:hover::after { opacity: 1; }
+
+  /* 말풍선: 했던 역할만 */
+  #bubble {
+    position: absolute; transform: translate(-50%, calc(-100% + 6px)); width: max-content; max-width: min(440px, 90%);
+    background: #fff; border: 1px solid #e2e5ea; border-radius: 14px; padding: 8px 14px;
+    box-shadow: 0 6px 18px rgba(30,40,60,.12); opacity: 0; transition: opacity .3s, transform .3s; pointer-events: none;
+  }
+  #bubble.show { opacity: 1; transform: translate(-50%, -100%); }
+  #bubble::after {
+    content: ''; position: absolute; left: var(--tail, 50%); bottom: -7px; width: 12px; height: 12px; background: #fff;
+    border-right: 1px solid #e2e5ea; border-bottom: 1px solid #e2e5ea; transform: translateX(-50%) rotate(45deg);
+  }
+  #bubble ul { margin: 0; padding-left: 18px; font-size: 13.5px; line-height: 1.45; color: #2d3440; }
+  /* 오른쪽 ㅇㅇㅇ 칸에서 열린 카드와 같은 항목: 굵게 + 남색 (나머지는 흐리게) */
+  #bubble li { transition: color .3s; }
+  #bubble ul.intro { list-style: none; padding-left: 0; text-align: center; }   /* 첫 화면 인사말: 글머리 없이 */
+  #bubble ul.intro li:first-child { font-weight: 700; color: #1f2633; }
+  #bubble ul.intro li + li { margin-top: 4px; }
+  /* 인사말 속 '다음' 키: 오른쪽 아래 다음 버튼과 같은 모양(작게) */
+  .key { display: inline-block; background: #2f3e55; color: #fff; font-size: 12px; font-weight: 600; padding: 2px 10px;
+         border-radius: 999px; box-shadow: 0 2px 6px rgba(40,50,70,.25); margin: 0 2px; vertical-align: 1px; }
+
+  /* ───── 첫 화면 안내 (출발 전) ───── */
+  /* 오른쪽: 업무수행 칸 사용법 문구 */
+  .guide { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;
+           gap: 10px; color: #7a8392; font-size: 13.5px; line-height: 1.8; }
+  .guide b { font-size: 15px; color: #2f3e55; }
+  /* 아래: 카드 보는 방법 애니메이션 (탭 누르기 → 칸이 위에서부터 차례로 나타남, 6초 반복) */
+  /* 아래 카드 안내: 처음엔 멈춘 그림, [▶ 설명 보기]를 눌러야 움직임 */
+  .demo.still .demo-row { animation: none; opacity: 1; }
+  .demo.still .demo-hand, .demo.still .fdemo .hd2 { display: none; }
+  .demo.still .fdemo *, .demo.still .fdemo .fmap { animation: none !important; }
+  .demo.still .demo-tabs .t1 { animation: none; background: #2f3e55; color: #fff; border-color: #2f3e55; }
+  .demo.still .demo-tabs .t2, .demo.still .demo-sol-btn { animation: none; }
+  .demo.still .demo-sol { animation: none; opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; margin-bottom: 0; }
+  .demo-play { margin-top: 12px; font: inherit; font-size: 13px; font-weight: 600; padding: 7px 18px; border-radius: 999px;
+               border: 1.5px solid #2f3e55; background: #fff; color: #2f3e55; cursor: pointer; }
+  .demo-play:hover, .demo-play.on { background: #2f3e55; color: #fff; }
+  /* 사용법 팝업 */
+  #help-btn { margin-left: 8px; font: inherit; font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 4px;
+              border: 1.5px solid #2f3e55; color: #2f3e55; background: #fff; cursor: pointer; vertical-align: middle; pointer-events: auto; }
+  #help-btn:hover { background: #2f3e55; color: #fff; }
+  #guide-pop { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center;
+               background: rgba(30, 40, 60, .38); padding: 20px; }
+  #guide-pop.show { display: flex; }
+  #guide-pop .gp-box { background: #fff; border-radius: 16px; box-shadow: 0 20px 60px rgba(30, 40, 60, .25);
+                       width: min(680px, 100%); max-height: 100%; overflow: auto; padding: 20px 26px; }
+  #guide-pop .gp-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; font-size: 16px; color: #1f2633; }
+  #guide-pop .gp-x { border: 0; background: none; font-size: 18px; color: #7a8392; cursor: pointer; }
+  #guide-pop .gp-foot { text-align: right; margin-top: 12px; }
+  #guide-pop .gp-ok { font: inherit; font-size: 14px; font-weight: 600; padding: 9px 26px; border: 0; border-radius: 999px;
+                      background: #2f3e55; color: #fff; cursor: pointer; }
+  .demo { display: flex; flex-wrap: wrap; gap: 24px; align-items: center; justify-content: center; height: 100%; min-height: 230px; }
+  /* 타임라인 다루는 방법 (8초 반복): 손가락이 [다음 ▶]을 누르면 캐릭터가 다음 정거장으로 걸어가고,
+     왼쪽 아래 점을 누르면 그 정거장으로 바로 이동 */
+  .fdemo { position: relative; width: 360px; height: 170px; background: #f6f7f9; border-radius: 12px; overflow: hidden; flex: 0 0 auto; }
+  .fdemo .gl { position: absolute; left: 16px; right: 16px; top: 100px; height: 2px; background: #c3c9d2; }
+  .fdemo .st { position: absolute; top: 97px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: #9aa3b0; }
+  .fdemo .yr { position: absolute; top: 110px; width: 50px; margin-left: -25px; text-align: center; font-size: 9.5px; color: #9aa3b0; }
+  .fdemo .ch { position: absolute; top: 72px; left: 33px; width: 14px; animation: dFChar 12s infinite; }
+  .fdemo .ch i { display: block; width: 10px; height: 10px; margin: 0 auto 1px; border-radius: 50%; background: #f3d9b8; }
+  .fdemo .ch b { display: block; width: 12px; height: 15px; margin: 0 auto; border-radius: 4px 4px 2px 2px; background: #2f3e55; }
+  .fdemo .bt { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 4px; }
+  .fdemo .bt span { font-size: 10px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #e2e5ea; color: #5b6472; }
+  .fdemo .bt .nx { background: #2f3e55; color: #fff; animation: dFNext 12s infinite; }
+  .fdemo .ms { position: absolute; left: 14px; bottom: 18px; display: flex; align-items: center; }
+  .fdemo .ms em { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid #c3c9d2; background: #fff; box-sizing: border-box; }
+  .fdemo .ms s { width: 8px; height: 2px; background: #d5dae1; }
+  .fdemo .ms em:nth-of-type(1) { animation: dFd0 12s infinite; } .fdemo .ms em:nth-of-type(2) { animation: dFd1 12s infinite; }
+  .fdemo .ms em:nth-of-type(3) { animation: dFd2 12s infinite; } .fdemo .ms em:nth-of-type(4) { animation: dFd3 12s infinite; }
+  .fdemo .hd2 { position: absolute; left: 0; top: 0; font-size: 18px; z-index: 2; transform-origin: 9px 1px; animation: dFHand 12s infinite; }
+  /* 0~2초: 전체 화면 구조 그림(위 2칸 + 아래 1칸)에서 왼쪽 위 칸 '여기' 표시 → 그 칸으로 확대되며 타임라인 장면으로 전환 */
+  .fdemo .fmap { position: absolute; inset: 0; z-index: 3; background: #f6f7f9; display: flex; flex-direction: column; align-items: center;
+                 justify-content: center; gap: 10px; transform-origin: 134px 51px; animation: dFMap 12s infinite; }
+  .fdemo .fmap .mp { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 50px 36px; gap: 5px; width: 180px; }
+  .fdemo .fmap .mp i { border-radius: 5px; background: #dfe3e9; }
+  .fdemo .fmap .mp i.here { display: flex; align-items: center; justify-content: center; background: #4a6fa5; font-size: 12px; font-style: normal;
+                            font-weight: 700; color: #fff; animation: dFHere .7s ease-in-out infinite alternate; }
+  .fdemo .fmap .mp i.wide { grid-column: 1 / 3; }
+  .fdemo .fmap p { margin: 0; font-size: 12px; color: #5b6472; } .fdemo .fmap p b { color: #2f3e55; }
+  @keyframes dFMap { 0%, 30% { opacity: 1; transform: none; } 36% { opacity: 0; transform: scale(1.8); } 100% { opacity: 0; transform: scale(1.8); } }
+  @keyframes dFHere { from { box-shadow: 0 0 0 0 rgba(74, 111, 165, .5); } to { box-shadow: 0 0 0 6px rgba(74, 111, 165, 0); } }
+  @keyframes dFChar { 0%, 51.2% { left: 33px; opacity: 1; } 64%, 74.3% { left: 103px; } 74.4%, 95.2% { left: 243px; opacity: 1; } 98.1% { opacity: 0; } 100% { left: 33px; opacity: 0; } }
+  @keyframes dFNext { 0%, 48% { background: #2f3e55; } 48.8%, 51.2% { background: #4a6fa5; } 52%, 100% { background: #2f3e55; } }
+  @keyframes dFHand { 0%, 40.8% { transform: translate(171px, 124px); } 47.2% { transform: translate(316px, 149px); }
+                      49.6% { transform: translate(316px, 149px) scale(.8); } 51.2%, 64% { transform: translate(316px, 149px); }
+                      70.4% { transform: translate(54px, 148px); } 72.5% { transform: translate(54px, 148px) scale(.8); }
+                      74.4%, 92% { transform: translate(54px, 148px); } 100% { transform: translate(171px, 124px); } }
+  @keyframes dFd0 { 0%, 51.2% { background: #2f3e55; border-color: #2f3e55; } 52%, 100% { background: #dbe5f2; border-color: #4a6fa5; } }
+  @keyframes dFd1 { 0%, 64% { background: #fff; border-color: #c3c9d2; } 64.2%, 74.3% { background: #2f3e55; border-color: #2f3e55; } 74.4%, 100% { background: #dbe5f2; border-color: #4a6fa5; } }
+  @keyframes dFd2 { 0%, 74.3% { background: #fff; border-color: #c3c9d2; } 74.4%, 100% { background: #dbe5f2; border-color: #4a6fa5; } }
+  @keyframes dFd3 { 0%, 74.3% { background: #fff; border-color: #c3c9d2; } 74.4%, 96.8% { background: #2f3e55; border-color: #2f3e55; } 100% { background: #fff; border-color: #c3c9d2; } }
+  .demo-box { position: relative; width: 420px; background: #f6f7f9; border-radius: 12px; padding: 14px 16px; }
+  .demo-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+  .demo-tabs span { font-size: 12px; padding: 4px 12px; border-radius: 999px; border: 1px solid #d5dae1; background: #fff; color: #7a8392; }
+  .demo-tabs .t1 { animation: dTab1 6s infinite; }
+  .demo-tabs .t2 { animation: dTab2 6s infinite; }
+  .demo-hand { z-index: 2; }
+  .demo-rows { background: #fff; border: 1px solid #e2e5ea; border-radius: 8px; overflow: hidden; }
+  .demo-row { display: grid; grid-template-columns: 82px 1fr; align-items: center; gap: 8px; padding: 7px 12px;
+              border-top: 1px solid #eceef1; font-size: 12px; font-weight: 700; color: #4a6fa5; opacity: 0; animation: dRow 3s infinite; }
+  .demo-row:first-child { border-top: 0; }
+  .demo-row i { display: block; height: 7px; border-radius: 4px; background: #e2e5ea; }
+  .demo-row:nth-child(2) { animation-delay: .2s; } .demo-row:nth-child(3) { animation-delay: .4s; }
+  .demo-row:nth-child(4) { animation-delay: .6s; } .demo-row:nth-child(5) { animation-delay: .8s; }
+  .demo-row:last-child i { background: #2f3e55; opacity: .55; }
+  .demo-hand { position: absolute; top: 22px; left: 40px; font-size: 18px; animation: dHand 6s infinite; }
+  .demo-steps { margin: 0; padding: 0; list-style: none; font-size: 13.5px; line-height: 2.1; color: #5b6472; }
+  .demo-steps b { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-right: 8px;
+                  border-radius: 50%; background: #2f3e55; color: #fff; font-size: 11px; }
+  @keyframes dRow { 0% { opacity: 0; transform: translateY(6px); } 12%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+  @keyframes dTab1 { 0%, 45% { background: #2f3e55; color: #fff; border-color: #2f3e55; } 50%, 100% { background: #fff; color: #7a8392; border-color: #d5dae1; } }
+  @keyframes dTab2 { 0%, 45% { background: #fff; color: #7a8392; border-color: #d5dae1; } 50%, 100% { background: #2f3e55; color: #fff; border-color: #2f3e55; } }
+  /* 해결방법 안내: 손가락이 ② 탭을 누른 뒤 제목 옆 [해결방법]을 누르면 문제·해결방법 칸이 잠깐 열림 */
+  .demo-title { font-size: 12.5px; font-weight: 700; color: #1f2633; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+  .demo-sol-btn, .demo-key { font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 4px; border: 1.5px solid #2f3e55; color: #2f3e55; background: #fff; }
+  .demo-sol-btn { animation: dSolBtn 6s infinite; }
+  .demo-key { font-size: 12px; margin: 0 2px; }
+  .demo-sol { display: grid; gap: 5px; margin-bottom: 8px; padding: 7px 12px; border-radius: 6px; background: #eef3fa; border-left: 3px solid #4a6fa5;
+              font-size: 11.5px; color: #4a6fa5; animation: dSol 6s infinite; overflow: hidden; }
+  .demo-sol div { display: grid; grid-template-columns: 64px 1fr; align-items: center; }
+  .demo-sol i { display: block; height: 6px; border-radius: 3px; background: #c9d6ea; }
+  @keyframes dSol { 0%, 66% { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; margin-bottom: 0; }
+                    72%, 94% { opacity: 1; max-height: 60px; padding-top: 7px; padding-bottom: 7px; margin-bottom: 8px; }
+                    100% { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; margin-bottom: 0; } }
+  @keyframes dSolBtn { 0%, 64% { background: #fff; color: #2f3e55; } 68%, 94% { background: #2f3e55; color: #fff; } 100% { background: #fff; color: #2f3e55; } }
+  @keyframes dHand { 0%, 20% { transform: translate(0, 0); } 32% { transform: translate(var(--tx, 100px), 0); } 35% { transform: translate(var(--tx, 100px), 0) scale(.8); }
+                     38%, 48% { transform: translate(var(--tx, 100px), 0); } 60% { transform: translate(var(--sx, 68px), var(--sy, 30px)); }
+                     64% { transform: translate(var(--sx, 68px), var(--sy, 30px)) scale(.8); } 67%, 90% { transform: translate(var(--sx, 68px), var(--sy, 30px)); }
+                     100% { transform: translate(0, 0); } }
+  #bubble ul.linked li { color: #b4bcc7; }
+  #bubble ul.linked li.on { color: #2f3e55; font-weight: 700; }
+
+  /* 아래 박스: 정거장별 세부 내용 (목표 / 본인 역할 / 과정 / 결과) */
+  /* 제목 줄: 정거장 이름 + ①②③ 탭 (누르면 그 프로젝트 1개만 보임, 기본 ①) */
+  #bottom .head-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+  #bottom .stop-name { color: #4a6fa5; margin-right: 6px; }
+  #bottom .empty { margin: 0; font-size: 13px; color: #9aa3b0; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tab { font: inherit; font-size: 13px; padding: 6px 14px; border-radius: 999px; cursor: pointer;
+         border: 1px solid #d5dae1; background: #fff; color: #7a8392; transition: background .15s, color .15s; }
+  .tab:hover { border-color: #2f3e55; color: #2f3e55; }
+  .tab .no { font-weight: 700; margin-right: 4px; }
+  /* 지금 보고 있는 탭: 남색으로 채워서 확실히 구분 */
+  .tab.on { background: #2f3e55; border-color: #2f3e55; color: #fff; font-weight: 700; box-shadow: 0 2px 8px rgba(40,50,70,.25); }
+
+  /* 프로젝트 1개: 제목 + 목표 / 본인 역할 / 과정 / 결과를 가로로 나란히 */
+  .project { background: #f6f7f9; border-radius: 12px; padding: 14px 18px 16px; }
+  .project h4 { margin: 0 0 2px; font-size: 15px; color: #1f2633; }
+  .project h4 { margin-bottom: 10px; display: flex; align-items: center; gap: 10px; }
+  /* 해결방법 버튼: 카드 제목 옆 네모 버튼 → 누르면 해결방법 칸이 열림 */
+  .sol-btn { font: inherit; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 4px; cursor: pointer;
+             border: 1.5px solid #2f3e55; background: #fff; color: #2f3e55; transition: background .15s, color .15s; }
+  .sol-btn:hover, .sol-btn.on { background: #2f3e55; color: #fff; }
+  .sol-box { display: none; margin-bottom: 10px; padding: 10px 16px; border-radius: 8px; background: #eef3fa;
+             border-left: 3px solid #4a6fa5; font-size: 13px; line-height: 1.6; color: #2d3440; }
+  .sol-box.open { display: block; }
+  .sol-row { display: grid; grid-template-columns: 80px 1fr; align-items: start; }
+  .sol-row + .sol-row { margin-top: 6px; }
+  .sol-row b { color: #4a6fa5; }
+  .sol-row.none p { color: #9aa3b0; }
+  .sol-box ul { margin: 0; padding-left: 16px; }
+  .sol-box p { margin: 0; }
+  /* 세로 표: 왼쪽 칸 이름(폭 고정) / 오른쪽 내용 — 목표 → 본인 역할 → 기술(스킬) → 과정 → 결과, 한 줄에 한 항목 */
+  .sections { display: flex; flex-direction: column; background: #fff; border: 1px solid #e2e5ea; border-radius: 10px; overflow: hidden; }
+  .section { display: grid; grid-template-columns: 150px 1fr; align-items: start; padding: 9px 16px;
+             font-size: 13px; line-height: 1.6; color: #2d3440; border-top: 1px solid #eceef1; }
+  .section:first-child { border-top: 0; }
+  .section h6 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; font-weight: 700; color: #4a6fa5; }
+  .section h6 .sn { display: inline-flex; align-items: center; justify-content: center; width: 17px; height: 17px;
+                    border-radius: 50%; background: #eceef1; color: #4a6fa5; font-size: 10px; }
+  .section p { margin: 0; }
+  .section ul { margin: 0; padding-left: 16px; }
+  .section li + li { margin-top: 3px; }
+  .section:last-child p { font-weight: 600; color: #1f2633; }
+  .section.none p { color: #c3c9d2; font-weight: 400; }
+
+  /* 오른쪽 박스: 말풍선 역할을 그 일을 하는 모습의 애니메이션으로 설명 */
+  /* 목록형 카드: 역할마다 한 줄(번호 + 이름). ① 자동으로 열림 → 닫힘 → ② 열림 … 반복 */
+  /* 열린 카드만 아래로 펼쳐져 그림(왼쪽)과 설명(오른쪽)이 보임. 줄을 누르면 그 카드가 열림 */
+  #process { display: flex; flex-direction: column; }
+  #insight { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+  .role-row { flex: 0 1 38px; min-height: 38px; display: flex; flex-direction: column; overflow: hidden;
+              background: #f6f7f9; border-radius: 10px; border: 1px solid transparent;
+              transition: flex-grow .45s ease, background .3s, border-color .3s; }
+  .role-row.open { flex-grow: 1; background: #fff; border-color: #2f3e55; }
+  .role-row .hd { flex: 0 0 38px; display: flex; align-items: center; gap: 8px; padding: 0 12px; cursor: pointer;
+                  font-size: 14px; font-weight: 600; color: #5b6472; }
+  .role-row .hd .no { color: #9aa3b0; }
+  .role-row .hd .arrow { margin-left: auto; font-size: 11px; color: #b4bcc7; transition: transform .3s; }
+  .role-row.open .hd { color: #1f2633; }
+  .role-row.open .hd .no { color: #2f3e55; }
+  .role-row.open .hd .arrow { transform: rotate(180deg); }
+  /* 펼친 내용: 그림 위, 설명 한 줄 아래 */
+  .role-row .bd { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 0 12px 10px;
+                  opacity: 0; transition: opacity .3s; }
+  .role-row.open .bd { opacity: 1; transition-delay: .2s; }
+  .role-row .txt { flex: 0 0 auto; }
+  .role-row p { margin: 0; font-size: 12.5px; line-height: 1.4; color: #5b6472; text-align: center;
+                white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* 역할이 3개 이하: 접지 않고 카드를 가로로 모두 펼쳐 보여주고, 그림은 ① → ② → ③ 순서로 하나씩 움직임 */
+  #insight.cards { flex-direction: row; gap: 8px; }
+  #insight.cards .role-row { flex: 1 1 0; min-width: 0; min-height: 0; }
+  #insight.cards .role-row .bd { opacity: 1; }
+  /* 카드형 제목은 잘리지 않게 줄바꿈 허용 (좁은 화면에서도 제목 전체가 보이도록) */
+  #insight.cards .role-row .hd { flex: 0 0 auto; min-height: 38px; font-size: 13px; padding: 8px 10px; align-items: flex-start; line-height: 1.35; }
+  #insight.cards .role-row .hd .nm { white-space: normal; word-break: keep-all; }
+  #insight.cards .role-row .hd .arrow { display: none; }
+  #insight.cards .role-row p { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  #insight.cards .role-row:not(.open) .anim { opacity: .45; }
+  #insight.cards .role-row:not(.open) .anim * { animation-play-state: paused !important; }
+  /* 그림은 칸 크기에 맞춰 줄어들고(비율 유지), 칸 밖으로 나가는 부분은 잘라냄 */
+  .anim { background: #f6f7f9; border-radius: 10px; flex: 1 1 auto; min-height: 0; padding: 6px; overflow: hidden; }
+  .anim svg { width: 100%; height: 100%; display: block; overflow: hidden; }
+  /* 움직이는 요소만 자기 영역 기준으로 회전·확대 (고정 회전이 있는 요소는 제외) */
+  .anim [class^="k-"], .anim [class*=" k-"] { transform-box: fill-box; }
+
+  /* 애니메이션 동작 (모두 반복) */
+  @keyframes grow   { 0% { transform: scaleY(.08) } 35%, 85% { transform: scaleY(1) } 100% { transform: scaleY(.08) } }
+  @keyframes growX  { 0% { transform: scaleX(0) } 30%, 85% { transform: scaleX(1) } 100% { transform: scaleX(0) } }
+  @keyframes draw   { 0% { stroke-dashoffset: var(--len) } 35%, 85% { stroke-dashoffset: 0 } 100% { stroke-dashoffset: var(--len) } }
+  @keyframes pop    { 0%, 50% { transform: scale(0); opacity: 0 } 62% { transform: scale(1.15); opacity: 1 } 70%, 90% { transform: scale(1); opacity: 1 } 100% { transform: scale(0); opacity: 0 } }
+  @keyframes appear { 0% { opacity: 0; transform: translateY(4px) } 25%, 85% { opacity: 1; transform: none } 100% { opacity: 0 } }
+  @keyframes move   { 0% { transform: translate(0,0); opacity: 0 } 10% { opacity: 1 } 70% { transform: translate(var(--dx), var(--dy)); opacity: 1 } 85%, 100% { transform: translate(var(--dx), var(--dy)); opacity: 0 } }
+  @keyframes scan   { 0%, 100% { transform: translate(0,0) } 33% { transform: translate(62px,6px) } 66% { transform: translate(28px,26px) } }
+  @keyframes spin   { to { transform: rotate(360deg) } }
+  @keyframes swing  { 0%, 100% { transform: rotate(-35deg) } 50% { transform: rotate(35deg) } }
+  @keyframes drop   { 0% { transform: translateY(-22px); opacity: 0 } 30% { transform: translateY(0); opacity: 1 } 38% { transform: translateY(-5px) } 46%, 85% { transform: translateY(0); opacity: 1 } 100% { opacity: 0 } }
+  @keyframes glow   { 0%, 20% { fill: #eceef1 } 40%, 85% { fill: #f3cf7a } 100% { fill: #eceef1 } }
+  @keyframes pulse  { 0% { transform: scale(.5); opacity: .8 } 100% { transform: scale(2.4); opacity: 0 } }
+  @keyframes slide  { 0%, 100% { transform: translateX(0) } 50% { transform: translateX(70px) } }
+  @keyframes write  { 0% { transform: translate(0,0) } 100% { transform: translate(-6px,44px) } }
+  @keyframes shoot  { 0% { transform: translateX(-50px); opacity: 0 } 30% { transform: translateX(0); opacity: 1 } 85% { opacity: 1 } 100% { opacity: 0 } }
+  @keyframes swapA  { 0%, 40% { opacity: 1 } 50%, 90% { opacity: 0 } 100% { opacity: 1 } }
+  @keyframes swapB  { 0%, 40% { opacity: 0 } 50%, 90% { opacity: 1 } 100% { opacity: 0 } }
+  @keyframes cursor { 0%, 100% { transform: translate(30px,26px) } 35%, 60% { transform: translate(0,0) } }
+  .k-grow   { transform-origin: 50% 100%; animation: grow 3s ease-in-out infinite; }
+  .k-growx  { transform-origin: 0 50%; animation: growX 3s ease-in-out infinite; }
+  .k-draw   { stroke-dasharray: var(--len); animation: draw 3s ease-in-out infinite; }
+  .k-pop    { transform-origin: 50% 50%; animation: pop 3s ease-out infinite; }
+  .k-appear { animation: appear 3s ease-out infinite; }
+  .k-move   { animation: move 3s ease-in-out infinite; }
+  .k-scan   { animation: scan 4s ease-in-out infinite; }
+  .k-spin   { transform-origin: 50% 50%; animation: spin 4s linear infinite; }
+  .k-needle { transform-origin: 50% 100%; animation: swing 3s ease-in-out infinite; }
+  .k-drop   { animation: drop 3s ease-out infinite; }
+  .k-glow   { animation: glow 3s ease-in-out infinite; }
+  .k-pulse  { transform-origin: 50% 50%; animation: pulse 1.6s ease-out infinite; }
+  .k-slide  { animation: slide 3s ease-in-out infinite; }
+  .k-write  { animation: write 3s linear infinite; }
+  .k-shoot  { animation: shoot 3s ease-out infinite; }
+  .k-swapA  { animation: swapA 4s ease-in-out infinite; }
+  .k-swapB  { animation: swapB 4s ease-in-out infinite; }
+  .k-cursor { animation: cursor 4s ease-in-out infinite; }
+</style>
+</head>
+<body>
+<!-- ==========================================================
+     HTML (구조)
+     ========================================================== -->
+<header id="page-title"><span>뉴뉴 지원자 정준한_AI 포트폴리오 과제</span><button id="save-btn" type="button">💾 저장</button></header>
+<div id="top">
+  <div id="scene" class="card">
+    <canvas id="c"></canvas>
+    <h3 class="card-title" id="scene-title">커리어 타임라인<button id="help-btn" type="button">사용법</button></h3>
+    <div id="progress"></div>
+    <div id="bubble"><ul></ul></div>
+    <div id="miles"></div><div id="nav"><button id="prev">◀ 이전</button><button id="next">다음 ▶</button></div>
+  </div>
+  <div id="process" class="card">
+    <h3 class="card-title">업무수행</h3>
+    <div id="insight"><!-- 정거장에 도착하면 JS가 채움 --></div>
+  </div>
+</div>
+<div id="bottom" class="card">
+  <!-- 아래 박스 내용: 정거장에 도착하면 JS가 채움 -->
+</div>
+<div id="credit">캐릭터: Eris Esra's Character Template</div>
+<!-- 사용법 팝업: 처음 열 때 한 번 뜨고, 제목 옆 [사용법]으로 다시 열 수 있음 -->
+<div id="guide-pop">
+  <div class="gp-box">
+    <div class="gp-head"><b>커리어 타임라인 다루는 방법</b><button class="gp-x" type="button" aria-label="닫기">✕</button></div>
+    <div class="gp-body"></div>
+    <div class="gp-foot"><button class="gp-ok" type="button">확인</button></div>
+  </div>
+</div>
+
+<script>
+// 저장용: 스크립트가 화면을 바꾸기 전, 페이지 원본 그대로를 보관
+const PAGE_SOURCE = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+/* ==========================================================
+   JS (기능)
+   ========================================================== */
+// ───────── 멈출 지점 (시작 연도 순) ─────────
+// year·label: 선 아래 표시 / full: 아래 박스 제목용 긴 이름(없으면 label) / roles: 말풍선에 들어갈 역할
+const STOPS = [
+  { year: '~2011', label: '군부대 전역', roles: ['장병 급여 지급', '연가보상비 검색 프로그램'] },
+  { year: '~2018', label: '인턴 및 대학교 졸업', roles: ['시장조사', '정부과제 수행', '회계기반의 업무처리 구축'] },
+  { year: '~2019', label: '영업직 · 영업기획', roles: ['영업·매장관리', '영업지표 확인', '상품 개선안 제출'] },
+  { year: '~2021', label: '교육업계(중소·중견)', roles: ['지점 통합·규정 정립', '물류센터 개편', '신사업 기획', '영업기획안 작성', 'BI 보고서 작성'] },
+  { year: '~2024', label: '보험·통신업', full: '보험·통신업 (KT, 현대해상 협력사)', roles: ['상품 시뮬레이터 작성', 'KPI 관리·정산', '단말기 시세 모니터링'] },
+  { year: '~2025', label: '슬립테크 기업', roles: ['KPI 관리체계 구축', '영업 SOP 작성'] },
+  { year: '~2026', label: '웨딩 기업', roles: ['손익 PL·Forecast 작성', '태블로 대시보드 수정'] },
+  { year: 'NOW', label: '현재 포트폴리오', roles: ['기준 설계 (노션·md)', 'HTML 화면 구현', '자료 대조 검증'] },
+];
+
+// ───────── 아래 박스: 정거장별 프로젝트 (출처: 경력기술서_2026, Resume_2026, 이력서 추가본) ─────────
+// 키 = STOPS 순서(0부터). 모든 카드는 목표 / 본인 역할 / 기술(스킬) / 과정 / 결과 5칸으로 통일
+// 경력기술서 카드: 목표=성과 설명, 기술(스킬)=[기술(스킬)], 과정=[역할] 1~4번, 결과=성과(→)
+// 이력서 카드: 과정=업무 + ≫ 세부 업무 / 기술(스킬)=Resume Skill·Ability·Growth 근거
+// 본인 역할(role)은 제작자가 직접 작성 예정 → 지금은 null
+// 해결방법 버튼: 카드에 problem(문제) / solution(해결방법) 값을 넣으면 표시 (예: problem: '...', solution: '...' 또는 ['...', '...'])
+// 원문에 없는 칸은 null → 화면에 '내용 보완 예정'으로 표시
+const PROJECTS = {
+  0: [ // ~2011 군부대 전역
+    { name: "사단 경리부 급여계원", period: "2010.02 ~ 2011.12",
+      goal: "2만 장병의 급여(각종 수당 포함) 지급",
+      role: "사단 급여계원으로 의무를 다함",
+      skill: ["엑셀", "회계(경리)·데이터·ERP 시스템 흐름 이해", "수당 및 급여 지급기준 이해"],
+      process: ["급여계원으로 장병 급여 지급 업무", "매달 약 13개 예하부대 2만여 명 수당 지급조건 확인 및 관리", "연가보상비 확인을 위한 검색프로그램 제작 → 사단 내 사이트 업로드"],
+      result: "담당 참모 사단장 표창 · 육군 병장 만기 전역",
+      problem: "엑셀을 사용해 본 경험이 부족하여 직무 이동 위기",
+      solution: "매일 개인정비시간을 활용하여 엑셀 공부 시행 및 수당·급여체계 서적 공부" },
+  ],
+  1: [ // ~2018 인턴 및 대학교 졸업
+    { name: "인턴", period: "2017.02 ~ 2017.06",
+      goal: ["정부지원사업 LINC+ 프로젝트 컨설팅 지원", "렛츠런파크 부산 프로젝트 운영권 수주"],
+      role: "컨설턴트 업무지원(인턴)",
+      skill: ["프로젝트 목표에 맞는 시장조사 (정부과제, 정책, 인구변화 등)", "SWOT 분석에 맞춘 내·외부 환경분석"],
+      process: ["LINC+: 컨설턴트로 업무 지원", "렛츠런파크 부산: 브리핑 준비 참여"],
+      result: ["LINC+ 프로젝트 이상 없이 마무리", "렛츠런파크 부산 프로젝트 운영권 수주"],
+      problem: "PAPER WORK 능력은 높지만 자료 조사 능력이 많이 부족",
+      solution: "선임 위원의 조언을 참고하여 해당 부분을 개선" },
+    { name: "경영학 · 회계세무학(복수전공)", noSolution: true, period: "2009.03 ~ 2018.02",
+      goal: "기획을 하기 위해서는 '지표 및 회계에 대한 이해 필요성' 인지로 인한 학습목표",
+      role: "학생",
+      skill: ["회계세무학 학습", "경영학 학습"],
+      process: ["경영학 전공", "회계세무학 복수전공", "회계관리 2급 취득 (2012.06)", "졸업논문 '경영분석을 통한 기업경쟁력 제고' 작성"],
+      result: "경영학 · 회계세무학(복수전공) 졸업 (2018.02)" },
+  ],
+  2: [ // ~2019 영업직 · 영업기획
+    { name: "영업", period: "2017.06 ~ 2019.11",
+      goal: "현장에도 기획이 필요함을 인지하여 현장업무 지원",
+      role: "이륜차 영업 및 매장관리 직원",
+      skill: ["고객과의 커뮤니케이션 구축", "해외 구글링 검색을 통한 상품의 니즈 재정립"],
+      process: ["매장관리 및 고객 관리", "상품구조를 고객 니즈에 맞추어 최적화 판매 시행"],
+      result: ["약 250만 원 상당의 상품 200여 대 이상 판매 (모델 CG125)", "새로운 판매방식 구축 (고객에 맞춘 커스터마이징화)"],
+      problem: "기존 상품에 대한 정보가 부족하여 소비자에게 니즈 전달의 어려움",
+      solution: "해외의 각종 자료를 참고하여 새로운 소비체계(커스터마이징)를 생성하여 니즈 부여" },
+    { name: "영업기획", period: "2018.10 ~ 2019.11",
+      goal: "기획업무의 기반을 위한 영업기획 지원",
+      role: "영업기획팀 팀원(사원)",
+      skill: ["액션플랜 생성", "기존 상품 개선안 제출"],
+      process: ["영업지표 모니터링", "기존 상품구성 개편: 기존 100계정 판매 → 25건씩 판매 구조를 형성하여 학원 대상 판매 촉진"],
+      result: ["기존 매출 대비 수익 증가", "기존 대비 거래처 증가"],
+      problem: "영업대상 고객들의 이탈이 지속적으로 발생",
+      solution: "영업대상과 소통을 시행하여 불편한 부분을 개선 (최소 100계정 방식 → 25계정 소량판매 지원)" },
+  ],
+  3: [ // ~2021 교육업계(중소·중견)
+    { name: "통합기획 실사", period: "2020.01 ~ 2020.03",
+      goal: "지사 통합을 위한 항목별 실사 및 유형자산 인수 여부 검증",
+      role: "통합기획팀 (부대표 직속)",
+      skill: ["시설·차량운반구·재고 등 실물 가치검증 (연도별 감가율 적용)", "각 지사장 커뮤니케이션 (본사정책, 인수 적용 여부)"],
+      process: ["채권·인원·기타계약·임대·재고·시설 등 항목별 데이터 구성", "지역사 우선 기입 요청 및 유형자산 여부 점검", "지역사 방문: 계산서·채권 매칭, 상품·제품 실 재고조사", "회계부서 적용 여부 확인 후 보고 → 회계팀 별도 보고(유형자산 인수)"],
+      result: "6개 지사 통합 완료(1차)",
+      problem: "폐기 수준에 임박한 유형자산을 자산으로 인정 요구",
+      solution: "규정에 벗어나므로 해당 자산의 자산 인정은 진행하지 않았으나, 미신청 부분을 확인하여 신청할 수 있도록 지원" },
+    { name: "매출 내리기 TF", period: "2020.05 ~ 2020.07",
+      goal: "매출 과대계상으로 인한 부정수급자 검증",
+      role: "통합기획팀 (부대표 직속)_TF 팀원",
+      skill: ["내부 ERP 데이터 추출 및 신용카드 결제정보체계 확인", "데이터 매칭(약 50,137건)으로 필요 정보 추적"],
+      process: ["카드 승인건(등록단말기) – 계약서(ERP) 비교검증을 통한 매출 부정 확인", "2019.02~2020.05 단말기 등록 TID 추출", "계약서의 휴대폰번호·단말기 정보 등록 확인", "임원진 및 경영진 일부 인원 보고"],
+      result: "영업조직 2,887건 중 1,036건 부정 확인 (약 10.4억원 매출조정)",
+      problem: "과대계상으로 인한 접근 방식의 어려움, 추가로 과오를 잡아내는 방식에서 발생되는 인터뷰 진행의 어려움",
+      solution: "업무 프로세스 중 데이터와의 연결 부분(TID)을 확인하여 매칭을 통해 검증 완료" },
+    { name: "본사 통합 · 통합물류 기획", period: "2019.12 ~ 2021.05",
+      goal: "지점 본사 통합, 본사 확장·초등 상품 출시에 따른 물류 재정비",
+      role: "통합기획팀 (부대표 직속)",
+      skill: ["회계기반 운영설계", "지점장 통합회의 진행"],
+      process: ["지점별 운영 → 규정 통일화 및 운영내규 협의", "지점장 미팅으로 갈등 조율 및 본사 지침 커뮤니케이션", "유형자산 매입/처분 실사 (8개 지점 방문, 회계팀 협조)", "개별 물류센터 → 1허브센터 물류시스템 기획", "배본지역 수량에 맞는 신규 배본수당 체제 제안"],
+      result: "최종 15지점 중 8지점 통합",
+      problem: "본사 통합으로 인한 지점장들의 불만 및 문제 제기",
+      solution: "통합기획팀으로 지역 지점 방문 및 지속적인 소통으로 문제 해결" },
+    { name: "영입기획 (신사업기획)", period: "2019.12 ~ 2021.05",
+      goal: "신규사업부서 운영정책 수립 및 진행 (목표: 영입)",
+      role: "영입기획팀 (부사장 직속)",
+      skill: ["경쟁사 분석"],
+      process: ["담당자 8명과 협력해 운영 진행", "영입 대상 경쟁사 분석 및 영입 인원 목표 설정", "교육·영업 동시진행(EPA) 사원 선발 및 운영 (정착지원금 등)"],
+      result: null,
+      problem: "업무 진행구조가 부사장 - 지원자 - 실장 8명으로 이루어진 Top-down 방식의 조직 구성",
+      solution: "실장 8명과의 맞춤형 커뮤니케이션을 시행하였으나, 결국 어려움을 느껴 다른 팀으로 이동 요청" },
+    { name: "교사기획", period: "2019.12 ~ 2021.05",
+      goal: "교사 운영정책 수립 및 영입계획 시행",
+      role: "기획팀 (교사기획 이슈 TF팀 팀장)",
+      skill: ["사내 ERP 활용"],
+      process: ["부서 운영정책·기획안 작성", "ERP 및 내부 시스템 재정비", "활동별 수당 → 1인 1사번 통합수당 지급제로 변경", "시간별 활동교사 비율 설문조사 → 일부 인원 EPA 전환", "상품 구매 후 교육 연결 소요시간 조사", "취약지역 교사 부족: 지역별 인원·교육신청 횟수 매칭, 행정구역별 필요인원 산출"],
+      result: "230여명 교사 영입계획 시행 (예산 49억)",
+      problem: ["근거자료로 활용하는 데이터의 부재", "데이터 활용 시스템의 부재"],
+      solution: ["데이터 기반 시스템 구축", "데이터를 활용한 지역별 인원 기획안 제공"] },
+    { name: "평면매대 영업기획 · 경영진 보고", period: "2021.05 ~ 2021.10",
+      goal: "영업부 영업기획 및 경영진 보고자료 작성 지원",
+      role: "중견기업 기획관리팀 대리",
+      skill: ["Tableau", "PPT"],
+      process: ["영업 학판 평면매대 기획안 작성", "경영진 보고자료 작성 지원", "평면매대 서점별 종합데이터 보고 지원", "10년 평면매대 누적판매현황 보고서 작성"],
+      result: "Tableau·PPT 활용 경영진 보고",
+      problem: "기존에 Tableau를 다루어 본 경험이 부족하여 활용성이 낮음",
+      solution: "직속 실장을 통해 관련 내용을 숙지하고 보고자료에 활용" },
+  ],
+  4: [ // ~2024 보험·통신업 (KT, 현대해상 협력사)
+    { name: "상품 시뮬레이션 · 정산 · 시세 모니터링", noSolution: true, period: "2022.02 ~ 2024.11",
+      goal: "상품 리스크·협력사 정산·단말기 시세 상시 관리",
+      role: "경영기획팀 (이사 직속)",
+      skill: ["엑셀·파워쿼리", "KT ERP(KOS)"],
+      process: ["상품별 시뮬레이션 작성 및 상품 RISK 모니터링", "월별 협력사 운영비 정산 및 KPI 관리", "단말기 시세변화 모니터링 및 데이터 확보", "상품 RISK 검증, 추정수익 시뮬레이션 작성", "전사·상품별·협력사별 매출현황 분석 및 Reporting", "협력사별 운영비 정산, 월별 폰교체정산(보험금) 정산", "제조사·용량·상품별 시세 모니터링 → 추정데이터 생성 및 시세평가지표 수립"],
+      result: "사전 위험성 감지 및 예측을 통한 상품운영 안정성 유지" },
+    { name: "단말기 잔가 / 추정금액 시뮬레이터", period: "2022.04 ~ 2022.06",
+      goal: "단말기 모델별 기간에 따른 추정금액 산출 후 시뮬레이터 데이터 기반 활용(CAGR)",
+      role: "경영기획팀 (이사 직속)",
+      skill: ["공시 데이터 → 엑셀 데이터 구축 (17,300여건)", "가격 추정을 위한 분산형 그래프 및 CAGR 기반 시장감가 반영"],
+      process: ["공시 기준 중고가 시세·모델 데이터 추출 (6개 제조사, 284개 모델)", "단말기별 시세 추적 시스템 구축 (17~22년)", "모델별 월 감가비율 산출 및 실 금액 비교 도구 구축"],
+      result: "중고 단말기 매입기준 선정 시 활용",
+      problem: "기존 업계에서 구축되어 온 중고 단말기 가격 기준의 부재",
+      solution: "타사(2곳 이상)의 실시간 산정금액 누적분(약 5년치)을 활용하여 데이터로 구성, 결과 산출" },
+    { name: "드라이버 기반 손해율 포캐스트 모델", period: "2022.02 ~ 2024.10",
+      goal: "신규 상품 출시 시 가입·해지·교체 드라이버 기반 2년(48개월) 손해율 추정",
+      role: "경영기획팀 (이사 직속)",
+      skill: ["엑셀 기반 드라이버 분해 및 시나리오 모델링 (VLOOKUP·SUMPRODUCT 등)", "협력사(보험사·통신사) 제공 데이터 기반 추정지표 산정"],
+      process: ["월 가입자·해지율 가정에 따른 48개월 가입·해지·누적가입자 흐름 모델링", "기종(7종)별 가입비중·사용기간별 잔가(A/C급)를 반영한 반납폰·교체폰 가치 산출", "경과월별 교체율 패턴과 자기부담금·물류비를 반영한 보험금 산출 및 손해율 도출", "상품 가입비중·교체율 기준을 선택 목록으로 전환하는 시나리오 구조 설계"],
+      result: "신규상품 정책 검토 및 경영진 보고 자료로 활용",
+      problem: "기존 손해율 예측 모델에 대한 불안정성 및 부정확성 개선 필요",
+      solution: "손해율에 영향을 주는 다양한 변수를 생성·활용하여 더 안정적이고 정확한 결과 산출" },
+    { name: "'23년 교체율 예측 및 개선 전략 수립", period: "2022.12 ~ 2023.01",
+      goal: "교체율 저조(약 0.06%)에 따른 RVI 비용 리스크 사전 예측, 교체 유도 전략 제안",
+      role: "경영기획팀 (이사 직속)",
+      skill: ["가입 경과월별 해지·잔존율 분석 및 상품별 KPI 대시보드 구성", "가정 기반 가입자 시뮬레이션 및 시나리오별 비용 추정", "PDCA 기반 실행안 설계 (생산·마케팅·재무·세부정책 연계)"],
+      process: ["상품별(11개) 신규가입·해지율·잔존율·교체 루트 현황 대시보드 작성", "가입 경과월(M~M+10)별 해지율 분석 → 초기 3개월 해지 집중 구간(총 해지의 약 60%) 도출", "판매종료 상품 감소율·유사상품 성장률·신기종 출시 가정을 적용한 '23년 누적가입자 시뮬레이션", "교체율 시나리오(현행 / 2배 / RVI 대상 감소)별 2년 이후 RVI 보장 비용 추정", "단기(지정기기 자부담금 할인 프로모션) / 장기(교체기기 범위 확대) 전략 및 실행 KPI 설계"],
+      result: "시나리오별 2년 이후 RVI 비용 추정(현행 약 7.5억 / RVI 대상 감소 시 약 3.9억) → 보고 약 4개월 후 이슈 현실화, '새폰교체' 항목 신설 → 전체 교체정산의 약 25%",
+      problem: "지속적인 모니터링 결과, 기대와 다른 진행 과정으로 인해 결과에 대한 RISK 발생",
+      solution: "연말 사업보고서에 해당 내용과 해결방안 등을 제시" },
+    { name: "물류손익 TF", period: "2023.12 ~ 2024.04",
+      goal: "Process 개선 및 진행에 따른 물류손익 산출",
+      role: "경영기획팀 (TF팀 팀장)",
+      skill: ["내부 ERP 작성기준 데이터 추출 및 내부자료 Matching", "변동적인 물류시스템 → 회계기반에 따른 재구축 설계"],
+      process: ["내부 물류 업무프로세스 검토를 통한 계량화 확보 (약 1,100여건)", "단순 메일기록이 아닌 명세표 작업을 통한 자료 신뢰성 확보 (22~24년)", "각 부서 협조를 통한 [계획]-[진행1]-[진행2]-[결과]로 업무내용 공유", "회계부서와 연계를 통한 향후 PLAN (재고조사 진행일 등)"],
+      result: "물류손익 산출, 약 -1.2억원 손해 확인",
+      problem: "기존 물류에 대한 시스템 및 업무 프로세스 미구축",
+      solution: "물류 프로세스를 재정비하고, 실무 업무와 데이터의 연결성을 확보하여 결과 산출" },
+  ],
+  5: [ // ~2025 슬립테크 기업
+    { name: "프로젝트 관리도구 구축", period: "2025.07 ~ 2025.10",
+      goal: "업무 프로젝트를 관리하는 툴 구축",
+      role: "전략기획팀 (전무 직속)",
+      skill: ["협업툴", "엑셀 관리체계 구축"],
+      process: ["협업툴을 이용한 KPI·시계열 관리 구축", "협업툴 업체 대시보드 구축 시 0.3억 추가 요청", "추가 비용 대신 엑셀 관리체계 구축 (추후 ERP 개발 프로세스로 연결)"],
+      result: "KPI 관리체계 구축, 외주 대비 0.3억 절감",
+      problem: ["기존 업무 보고 체계 미구축", "협업툴 활용을 통한 개선 요청"],
+      solution: "단순 협업툴 활용으로는 개선 방향이 맞지 않아, 관련 비용 대신 직접 프로그램 구축" },
+    { name: "비즈니스 SOP", noSolution: true, period: "2025.07 ~ 2025.10",
+      goal: "영업사원 프로세스 정립",
+      role: "전략기획팀 (전무 직속)",
+      skill: ["NCS 규정 일부 적용", "엑셀, 한글 및 워드"],
+      process: ["영업 SOP 작성", "영업사원 프로세스 및 핵심 소프트웨어 프로세스 작성"],
+      result: "영업 SOP 초안 작성 완료" },
+  ],
+  6: [ // ~2026 웨딩 기업
+    { name: "손익 PL · Forecast", period: "2026.01 ~ 2026.04",
+      goal: "관리회계 기반 손익 관리 및 예측",
+      role: "PI혁신팀 대리",
+      skill: ["관리회계 기반 손익 PL"],
+      process: ["관리회계 기반 손익 PL 작성 지원", "센터장 예측 자료 취합을 통한 Forecast 작성"],
+      result: "손익기반의 의사결정 지원",
+      problem: "회계 용어에 대한 부적응 이슈 발생 (PL, EBITDA 등)",
+      solution: "기존 회계를 다시 살펴보고, 관련 업종과 일치하는 용어를 찾아 재학습" },
+    { name: "선택상품 매출현황 및 예측 분석", period: "2026.01 ~ 2026.04",
+      goal: "선택상품 매출현황 파악 및 예측",
+      role: "PI혁신팀 대리",
+      skill: ["사전설계를 통한 추출대상 분석작업", "AI를 통한 엑셀 함수 활용으로 빠른 분석"],
+      process: ["선택상품 매출현황 및 예측 분석"],
+      result: "기존 폐백실 → 메이크업실 변환 제안",
+      problem: "기존 엑셀로 해결하기 어려울 정도로 지점별 상품명이 상이하고 상품코드가 부재",
+      solution: "AI를 통해 VBA 코드 및 신규 함수를 재구축하여 새로운 기준 선정 후 구분 진행" },
+    { name: "Tableau 대시보드 지원", noSolution: true, period: "2026.01 ~ 2026.04",
+      goal: "BI 대시보드 운영 지원",
+      role: "PI혁신팀 대리",
+      skill: ["Tableau 대시보드 모니터링", "데이터 결과검수"],
+      process: ["BI 작성 프로세스 확인 지원", "대시보드 수정 지원"],
+      result: "손익기반의 의사결정 지원" },
+  ],
+  7: [ // NOW 현재 포트폴리오
+    { name: "커리어 타임라인 HTML (AI 활용)", period: "2026.12 ~",
+      goal: "경력의 흐름을 구현하고, 시간·타이밍에 맞춰 자료가 바뀌며 세부 내용을 설명하는 구성",
+      role: "기획자 및 AI 활용 리드",
+      skill: ["Claude Code", "HTML 구현", "노션·md 기준 관리"],
+      process: ["노션에 기준 정리 → md 파일로 생성 기준 확정", "AI 결과 수정·의사결정은 노션 '뉴뉴 티키타카'에 기록", "세부 조정사항은 수정.md로 관리", "사전구성: 엑셀·PPT 정리 대신 가시화 중심의 HTML + 애니메이션", "시행 플레이: 캐릭터만으로는 가볍고 말풍선 대사가 많음 → 캐릭터·우측 설명·하단 문서 3단 구성", "설계: 캐릭터 flow(역할) / 우측(애니메이션 설명) / 하단(목표·역할·과정·결과)", "화면 구현: 경력 개인정보 노출 축소, 정거장 수 조정", "검증: 포트폴리오·이력서·경력기술서와 대조해 오기 확인"],
+      result: "HTML(브라우저) 포트폴리오 완성",
+      problem: "현재 포트폴리오의 목표는 가시성 극대화. 단, 커리어 타임라인을 넣으면서 문서가 가벼워 보이는 이슈 발생",
+      solution: "오른쪽 애니메이션 효과와 아래 세부정보를 추가하여 안정성 확보" },
+  ],
+};
+
+// ───────── 오른쪽 박스: 말풍선 역할별 애니메이션 ─────────
+// 역할 이름(말풍선 문구) → 그 일을 하는 모습의 그림(a) + 한 줄 설명(d, 이력서·경력기술서 원문 기준)
+// 그림은 160x100 SVG. 색: 남색 #2f3e55 / 갈색 #4a6fa5 / 파랑 #5b7fa6 / 베이지 #eceef1·#d5dae1·#c3c9d2
+const C = { n: '#2f3e55', b: '#4a6fa5', s: '#5b7fa6', l: '#eceef1', m: '#d5dae1', k: '#c3c9d2' };
+const svg = body => `<svg viewBox="0 0 160 100" xmlns="http://www.w3.org/2000/svg" font-family="system-ui, 'Malgun Gothic', sans-serif">${body}</svg>`;
+const d = s => `style="animation-delay:${s}s"`;
+const house = (x, y, extra = '') => `<path ${extra} d="M${x} ${y + 7} L${x + 8} ${y} L${x + 16} ${y + 7} V${y + 18} H${x} Z" fill="${C.k}"/>`;
+
+const ANIMS = {
+  // 문서를 돋보기로 훑고, 옆에서 조사 결과 막대가 올라감
+  research: svg(`
+    <rect x="14" y="12" width="62" height="76" rx="6" fill="#fff" stroke="${C.m}"/>
+    <rect x="24" y="24" width="40" height="5" rx="2" fill="${C.m}"/>
+    ${[36, 46, 56, 66].map((y, i) => `<rect x="24" y="${y}" width="${[34, 38, 28, 36][i]}" height="4" rx="2" fill="${C.l}"/>`).join('')}
+    <line x1="92" y1="86" x2="150" y2="86" stroke="${C.m}" stroke-width="2"/>
+    <rect class="k-grow" x="96" y="56" width="10" height="30" rx="2" fill="${C.k}"/>
+    <rect class="k-grow" ${d(.2)} x="112" y="40" width="10" height="46" rx="2" fill="${C.b}"/>
+    <rect class="k-grow" ${d(.4)} x="128" y="62" width="10" height="24" rx="2" fill="${C.k}"/>
+    <g class="k-scan"><circle cx="38" cy="38" r="13" fill="rgba(91,127,166,.18)" stroke="${C.n}" stroke-width="3"/>
+      <line x1="47" y1="47" x2="57" y2="57" stroke="${C.n}" stroke-width="4" stroke-linecap="round"/></g>`),
+
+  // 과제 체크리스트가 하나씩 체크되고 '완료' 도장
+  gov: svg(`
+    <rect x="22" y="14" width="66" height="76" rx="6" fill="#fff" stroke="${C.m}"/>
+    <rect x="42" y="9" width="26" height="10" rx="3" fill="${C.n}"/>
+    ${[34, 50, 66].map((y, i) => `
+      <rect x="31" y="${y - 6}" width="11" height="11" rx="2" fill="none" stroke="${C.k}"/>
+      <path class="k-draw" style="--len:20;animation-delay:${i * .35}s" d="M33 ${y} l3 3 l5.5 -6.5" fill="none" stroke="${C.b}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="48" y="${y - 2}" width="30" height="4" rx="2" fill="${C.l}"/>`).join('')}
+    <g transform="rotate(-12 122 56)"><g class="k-pop" ${d(.3)}>
+      <circle cx="122" cy="56" r="20" fill="none" stroke="${C.b}" stroke-width="3"/>
+      <text x="122" y="60.5" text-anchor="middle" font-size="12" font-weight="700" fill="${C.b}">완료</text></g></g>`),
+
+  // 경영학·회계세무학 책 위로 학사모가 내려앉음
+  grad: svg(`
+    <rect x="38" y="72" width="84" height="14" rx="3" fill="${C.n}"/>
+    <text x="80" y="82.5" text-anchor="middle" font-size="9" fill="#fff">회계세무학</text>
+    <rect x="44" y="58" width="72" height="14" rx="3" fill="${C.b}"/>
+    <text x="80" y="68.5" text-anchor="middle" font-size="9" fill="#fff">경영학</text>
+    <g class="k-drop"><path d="M80 26 L112 37 L80 48 L48 37 Z" fill="#1f2633"/>
+      <rect x="66" y="42" width="28" height="14" rx="2" fill="#1f2633"/>
+      <line x1="108" y1="38" x2="108" y2="52" stroke="#e0b44c" stroke-width="2"/><circle cx="108" cy="53" r="2.6" fill="#e0b44c"/></g>`),
+
+  // 실행 단계 카드 1→2→3이 차례로 놓이고 깃발
+  plan: svg(`
+    <line x1="14" y1="50" x2="140" y2="50" stroke="${C.m}" stroke-width="2" stroke-dasharray="4 4"/>
+    ${[14, 56, 98].map((x, i) => `<g class="k-appear" ${d(i * .35)}>
+      <rect x="${x}" y="34" width="34" height="32" rx="5" fill="#fff" stroke="${C.k}"/>
+      <text x="${x + 17}" y="48" text-anchor="middle" font-size="11" font-weight="700" fill="${C.b}">${i + 1}</text>
+      <rect x="${x + 7}" y="54" width="20" height="3" rx="1.5" fill="${C.l}"/></g>`).join('')}
+    <g class="k-pop" ${d(.4)}><line x1="146" y1="28" x2="146" y2="72" stroke="${C.n}" stroke-width="2"/>
+      <path d="M146 28 L158 33 L146 38 Z" fill="${C.b}"/></g>`),
+
+  // 영업지표 선이 그려지고 마지막 지점이 깜빡임
+  salesKpi: svg(`
+    <line x1="18" y1="84" x2="150" y2="84" stroke="${C.m}" stroke-width="2"/>
+    <line x1="18" y1="14" x2="18" y2="84" stroke="${C.m}" stroke-width="2"/>
+    ${[22, 50, 78, 106, 134].map((x, i) => `<rect x="${x - 4}" y="${84 - [14, 24, 20, 38, 52][i]}" width="8" height="${[14, 24, 20, 38, 52][i]}" rx="1.5" fill="${C.l}"/>`).join('')}
+    <polyline class="k-draw" style="--len:135" points="22,72 50,62 78,66 106,46 134,30" fill="none" stroke="${C.s}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="134" cy="30" r="4" fill="${C.n}"/><circle class="k-pulse" cx="134" cy="30" r="4" fill="none" stroke="${C.n}" stroke-width="2"/>`),
+
+  // 흩어진 지점(작은 집)이 가운데로 모여 하나의 본사가 되고 규정 확정
+  merge: svg(`
+    ${[[10, 10, 62, 26], [134, 10, -62, 26], [10, 72, 62, -26], [134, 72, -62, -26]].map(([x, y, dx, dy], i) =>
+      house(x, y, `class="k-move" style="--dx:${dx}px;--dy:${dy}px;animation-delay:${i * .1}s"`)).join('')}
+    <g class="k-pop" ${d(.5)}><path d="M54 40 L80 22 L106 40 Z" fill="${C.b}"/>
+      <rect x="58" y="40" width="44" height="38" rx="2" fill="${C.n}"/>
+      <text x="80" y="63" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">규정</text></g>`),
+
+  // 각 물류센터의 상자가 하나의 허브센터로 모임
+  logistics: svg(`
+    ${[12, 40, 68].map(y => `<path d="M8 ${y + 8} L20 ${y} L32 ${y + 8} V${y + 22} H8 Z" fill="${C.k}"/>
+      <line x1="34" y1="${y + 14}" x2="108" y2="54" stroke="${C.m}" stroke-width="1.5" stroke-dasharray="3 3"/>`).join('')}
+    <path d="M108 36 L130 22 L152 36 V82 H108 Z" fill="${C.n}"/>
+    <text x="130" y="64" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">HUB</text>
+    ${[[12, 30], [40, 4], [68, -22]].map(([y, dy], i) =>
+      `<rect class="k-move" style="--dx:74px;--dy:${dy}px;animation-delay:${i * .4}s" x="34" y="${y + 10}" width="9" height="9" rx="1.5" fill="${C.b}"/>`).join('')}`),
+
+  // 전구에 불이 들어오고 아이디어가 퍼짐
+  idea: svg(`
+    ${[[80, 8, 80, 16], [112, 20, 106, 26], [124, 44, 116, 44], [48, 20, 54, 26], [36, 44, 44, 44]].map(([x1, y1, x2, y2]) =>
+      `<line class="k-appear" ${d(.5)} x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#e0b44c" stroke-width="3" stroke-linecap="round"/>`).join('')}
+    <circle class="k-glow" cx="80" cy="44" r="20" fill="${C.l}" stroke="${C.n}" stroke-width="3"/>
+    <path d="M73 46 l7 7 l7 -7" fill="none" stroke="${C.n}" stroke-width="2"/>
+    <rect x="71" y="63" width="18" height="10" rx="2" fill="${C.n}"/><rect x="74" y="75" width="12" height="4" rx="2" fill="${C.n}"/>
+    <text class="k-pop" ${d(.2)} x="130" y="78" font-size="16" font-weight="700" fill="${C.b}">+</text>`),
+
+  // 기획안 문서에 줄이 한 줄씩 써짐
+  writeDoc: svg(`
+    <rect x="30" y="10" width="76" height="82" rx="6" fill="#fff" stroke="${C.m}"/>
+    <rect x="40" y="20" width="40" height="6" rx="2" fill="${C.b}"/>
+    ${[36, 46, 56, 66, 76].map((y, i) => `<rect class="k-growx" ${d(i * .25)} x="40" y="${y}" width="${[54, 48, 56, 40, 50][i]}" height="4" rx="2" fill="${C.k}"/>`).join('')}
+    <g class="k-write"><path d="M116 24 l12 -12 l5 5 l-12 12 z" fill="${C.n}"/><path d="M116 24 l-3 8 l8 -3 z" fill="${C.b}"/></g>`),
+
+  // 보고서 화면에서 막대와 원형 차트가 그려짐
+  bi: svg(`
+    <rect x="10" y="10" width="140" height="80" rx="6" fill="#fff" stroke="${C.m}"/>
+    <rect x="10" y="10" width="140" height="12" rx="6" fill="${C.n}"/>
+    <line x1="18" y1="80" x2="80" y2="80" stroke="${C.m}" stroke-width="1.5"/>
+    ${[22, 36, 50, 64].map((x, i) => `<rect class="k-grow" ${d(i * .15)} x="${x}" y="${80 - [26, 40, 32, 48][i]}" width="9" height="${[26, 40, 32, 48][i]}" rx="1.5" fill="${i === 3 ? C.b : C.s}"/>`).join('')}
+    <circle cx="114" cy="52" r="18" fill="none" stroke="${C.l}" stroke-width="8"/>
+    <circle class="k-draw" style="--len:113;transform-box:view-box" cx="114" cy="52" r="18" fill="none" stroke="${C.b}" stroke-width="8" transform="rotate(-90 114 52)"/>`),
+
+  // 시뮬레이터: 표의 칸이 채워지고, 조건 슬라이더가 움직임
+  simulator: svg(`
+    ${[0, 1, 2, 3].map(c => [0, 1, 2].map(r => `
+      <rect x="${12 + c * 22}" y="${12 + r * 17}" width="20" height="15" rx="2" fill="${C.l}"/>
+      <rect class="k-appear" ${d((c + r * 4) * .12)} x="${12 + c * 22}" y="${12 + r * 17}" width="20" height="15" rx="2" fill="${(c + r) % 3 ? C.k : C.s}"/>`).join('')).join('')}
+    <line x1="14" y1="80" x2="96" y2="80" stroke="${C.m}" stroke-width="4" stroke-linecap="round"/>
+    <circle class="k-slide" cx="16" cy="80" r="6" fill="${C.b}"/>
+    <polyline class="k-draw" style="--len:70" points="108,72 120,60 132,50 150,30" fill="none" stroke="${C.n}" stroke-width="3" stroke-linecap="round"/>
+    <line x1="106" y1="78" x2="152" y2="78" stroke="${C.m}" stroke-width="1.5"/>`),
+
+  // KPI 게이지 바늘이 움직이고 정산 동전이 쌓임
+  settle: svg(`
+    <path d="M18 78 A42 42 0 0 1 102 78" fill="none" stroke="${C.l}" stroke-width="10"/>
+    <path d="M74 40 A42 42 0 0 1 102 78" fill="none" stroke="${C.s}" stroke-width="10"/>
+    <line class="k-needle" x1="60" y1="78" x2="60" y2="44" stroke="${C.n}" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="60" cy="78" r="5" fill="${C.n}"/>
+    ${[78, 70, 62, 54].map((y, i) => `<ellipse class="k-appear" ${d(i * .3)} cx="132" cy="${y}" rx="14" ry="5" fill="${C.b}" stroke="#fff" stroke-width="1.5"/>`).join('')}`),
+
+  // 휴대폰 옆에서 시세(감가) 곡선이 그려지고 모니터링 신호가 퍼짐
+  phone: svg(`
+    <rect x="14" y="14" width="34" height="68" rx="6" fill="${C.n}"/><rect x="18" y="22" width="26" height="50" rx="2" fill="#fff"/>
+    <circle cx="31" cy="47" r="4" fill="${C.b}"/><circle class="k-pulse" cx="31" cy="47" r="4" fill="none" stroke="${C.b}" stroke-width="2"/>
+    <line x1="62" y1="84" x2="152" y2="84" stroke="${C.m}" stroke-width="2"/><line x1="62" y1="18" x2="62" y2="84" stroke="${C.m}" stroke-width="2"/>
+    <path class="k-draw" style="--len:110" d="M64 24 C 86 52, 110 68, 150 74" fill="none" stroke="${C.s}" stroke-width="3" stroke-linecap="round"/>
+    ${[[64, 24], [92, 56], [120, 69], [150, 74]].map(([x, y], i) => `<circle class="k-pop" ${d(i * .2)} cx="${x}" cy="${y}" r="3.5" fill="${C.b}"/>`).join('')}`),
+
+  // 관리 지표(과녁)에 화살이 꽂히고 관리표가 만들어짐
+  target: svg(`
+    ${[0, 1, 2].map(i => `<rect class="k-growx" ${d(i * .25)} x="10" y="${26 + i * 18}" width="44" height="10" rx="2" fill="${i === 1 ? C.k : C.l}"/>`).join('')}
+    <circle cx="112" cy="50" r="32" fill="${C.l}"/><circle cx="112" cy="50" r="21" fill="#fff"/><circle cx="112" cy="50" r="10" fill="${C.b}"/>
+    <g class="k-shoot" ${d(.3)}><line x1="66" y1="50" x2="108" y2="50" stroke="${C.n}" stroke-width="3"/>
+      <path d="M112 50 L102 45 L102 55 Z" fill="${C.n}"/><path d="M66 50 l-6 -5 M66 50 l-6 5" stroke="${C.n}" stroke-width="2.5"/></g>`),
+
+  // 업무 순서도(SOP) 상자와 화살표가 차례로 이어짐
+  sop: svg(`
+    ${[[10, 16], [62, 16], [114, 16], [114, 62]].map(([x, y], i) => `<g class="k-appear" ${d(i * .45)}>
+      <rect x="${x}" y="${y}" width="36" height="22" rx="5" fill="${i === 3 ? C.n : '#fff'}" stroke="${C.k}"/>
+      <text x="${x + 18}" y="${y + 15}" text-anchor="middle" font-size="10" font-weight="700" fill="${i === 3 ? '#fff' : C.b}">${i + 1}</text></g>`).join('')}
+    ${[[48, 27, 60, 27], [100, 27, 112, 27], [132, 40, 132, 60]].map(([x1, y1, x2, y2], i) =>
+      `<line class="k-appear" ${d(i * .45 + .25)} x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${C.b}" stroke-width="2.5" stroke-linecap="round"/>`).join('')}
+    <rect x="10" y="62" width="88" height="22" rx="5" fill="${C.l}"/>
+    <rect class="k-growx" ${d(1.2)} x="16" y="71" width="70" height="4" rx="2" fill="${C.k}"/>`),
+
+  // 손익: 매출 - 비용 = 이익 막대, 이어서 Forecast 점선이 뻗어감
+  pl: svg(`
+    <line x1="10" y1="84" x2="152" y2="84" stroke="${C.m}" stroke-width="2"/>
+    <rect class="k-grow" x="16" y="24" width="20" height="60" rx="2" fill="${C.n}"/>
+    <rect class="k-appear" ${d(.3)} x="44" y="24" width="20" height="40" rx="2" fill="${C.b}"/>
+    <rect class="k-grow" ${d(.6)} x="72" y="64" width="20" height="20" rx="2" fill="${C.s}"/>
+    <text x="26" y="95" text-anchor="middle" font-size="8" fill="#5b6472">매출</text>
+    <text x="54" y="95" text-anchor="middle" font-size="8" fill="#5b6472">비용</text>
+    <text x="82" y="95" text-anchor="middle" font-size="8" fill="#5b6472">이익</text>
+    <g class="k-growx" ${d(.9)}><line x1="98" y1="64" x2="150" y2="36" stroke="${C.s}" stroke-width="3" stroke-dasharray="5 4" stroke-linecap="round"/></g>
+    <text x="150" y="30" text-anchor="end" font-size="8" fill="${C.s}">Forecast</text>`),
+
+  // 대시보드의 차트를 클릭해 수정 (막대 → 선)
+  dashEdit: svg(`
+    <rect x="10" y="10" width="140" height="80" rx="6" fill="#fff" stroke="${C.m}"/>
+    <rect x="18" y="22" width="76" height="60" rx="4" fill="#faf7f2"/>
+    <g class="k-swapA">${[26, 42, 58, 74].map((x, i) => `<rect x="${x}" y="${76 - [20, 34, 26, 44][i]}" width="10" height="${[20, 34, 26, 44][i]}" rx="1.5" fill="${C.s}"/>`).join('')}</g>
+    <polyline class="k-swapB" points="28,66 46,50 62,56 80,32" fill="none" stroke="${C.b}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="102" y="22" width="40" height="16" rx="3" fill="${C.l}"/><rect x="102" y="44" width="40" height="16" rx="3" fill="${C.l}"/><rect x="102" y="66" width="40" height="16" rx="3" fill="${C.l}"/>
+    <g class="k-cursor"><path d="M64 44 l0 16 l4 -4 l3 7 l3 -1.5 l-3 -7 l5.5 0 z" fill="${C.n}" stroke="#fff" stroke-width="1"/></g>`),
+
+  // 문서들이 톱니바퀴(자동화)를 거쳐 보고서 한 장으로
+  autoReport: svg(`
+    ${[0, 1, 2].map(i => `<g class="k-move" style="--dx:44px;--dy:0px;animation-delay:${i * .6}s">
+      <rect x="10" y="38" width="20" height="26" rx="2" fill="#fff" stroke="${C.k}"/>
+      <rect x="14" y="45" width="12" height="2.5" fill="${C.k}"/><rect x="14" y="51" width="10" height="2.5" fill="${C.k}"/></g>`).join('')}
+    <g class="k-spin"><circle cx="80" cy="51" r="14" fill="${C.n}"/>
+      ${[0, 45, 90, 135].map(a => `<rect x="76" y="31" width="8" height="40" rx="2" fill="${C.n}" transform="rotate(${a} 80 51)"/>`).join('')}
+      <circle cx="80" cy="51" r="6" fill="#fff"/></g>
+    <g class="k-pop" ${d(.4)}><rect x="114" y="28" width="32" height="44" rx="3" fill="#fff" stroke="${C.b}" stroke-width="2"/>
+      <rect x="120" y="36" width="20" height="4" fill="${C.b}"/>
+      <rect x="120" y="46" width="20" height="3" fill="${C.k}"/><rect x="120" y="54" width="16" height="3" fill="${C.k}"/><rect x="120" y="62" width="18" height="3" fill="${C.k}"/></g>`),
+
+  // 코드(</>)가 HTML 대시보드 화면으로 조립됨
+  htmlDash: svg(`
+    <text x="36" y="60" text-anchor="middle" font-size="24" font-weight="700" fill="${C.n}">&lt;/&gt;</text>
+    <path class="k-appear" d="M66 50 h12 m-5 -5 l5 5 l-5 5" fill="none" stroke="${C.b}" stroke-width="2.5" stroke-linecap="round"/>
+    <rect x="86" y="14" width="66" height="72" rx="5" fill="#fff" stroke="${C.m}"/>
+    <rect class="k-appear" ${d(.2)} x="86" y="14" width="66" height="10" rx="5" fill="${C.n}"/>
+    <rect class="k-appear" ${d(.45)} x="92" y="30" width="26" height="20" rx="3" fill="${C.l}"/>
+    <rect class="k-appear" ${d(.6)} x="122" y="30" width="24" height="20" rx="3" fill="${C.l}"/>
+    ${[94, 106, 118, 130].map((x, i) => `<rect class="k-grow" ${d(.8 + i * .1)} x="${x}" y="${80 - [12, 20, 16, 24][i]}" width="8" height="${[12, 20, 16, 24][i]}" rx="1.5" fill="${i === 3 ? C.b : C.s}"/>`).join('')}`),
+};
+
+// ───────── 군부대 전용 그림 ─────────
+// 급여 지급: 급여 대장에서 봉투(₩)가 장병 3명에게 차례로 날아감
+ANIMS.payroll = svg(`
+    <rect x="10" y="14" width="46" height="72" rx="4" fill="#fff" stroke="${C.m}"/>
+    <rect x="10" y="14" width="46" height="12" rx="4" fill="${C.n}"/>
+    <text x="33" y="23.5" text-anchor="middle" font-size="7.5" font-weight="700" fill="#fff">급여 대장</text>
+    ${[34, 46, 58, 70].map((y, i) => `<rect class="k-growx" ${d(i * .15)} x="16" y="${y}" width="${[30, 24, 28, 20][i]}" height="5" rx="2" fill="${i % 2 ? C.m : C.l}"/>`).join('')}
+    ${[0, 1, 2].map(i => `<g class="k-shoot" ${d(i * .35)}>
+      <rect x="66" y="${24 + i * 22}" width="20" height="13" rx="2" fill="${C.b}"/>
+      <path d="M66 ${24 + i * 22} l10 7 l10 -7" fill="none" stroke="#fff" stroke-width="1.3"/>
+      <text x="76" y="${35 + i * 22}" text-anchor="middle" font-size="6" font-weight="700" fill="#fff">₩</text></g>`).join('')}
+    ${[0, 1, 2].map(i => `<g>
+      <path d="M${116} ${30 + i * 22} a8 7 0 0 1 16 0 z" fill="${C.n}"/>
+      <circle cx="124" cy="${33 + i * 22}" r="5" fill="#f3d9b8"/>
+      <rect x="116" y="${38 + i * 22}" width="16" height="8" rx="3" fill="${C.s}"/>
+      <path class="k-pop" ${d(i * .35)} d="M138 ${33 + i * 22} l3 3 l6 -7" fill="none" stroke="${C.b}" stroke-width="2.2" stroke-linecap="round"/></g>`).join('')}`);
+// 연가보상비 검색 프로그램: 검색창에 입력 → 결과가 뜨고 → 사단 사이트로 업로드 → 표창 메달
+ANIMS.leaveSearch = svg(`
+    <rect x="8" y="12" width="96" height="76" rx="5" fill="#fff" stroke="${C.m}"/>
+    <rect x="8" y="12" width="96" height="10" rx="5" fill="${C.n}"/>
+    <rect x="14" y="28" width="84" height="13" rx="6.5" fill="${C.l}"/>
+    <text x="20" y="37.5" font-size="7" fill="${C.n}" font-weight="600">연가보상비</text>
+    <rect class="k-growx" x="20" y="39" width="38" height="1.5" fill="${C.b}"/>
+    <g><circle cx="88" cy="34" r="4" fill="none" stroke="${C.b}" stroke-width="2"/><line x1="91" y1="37" x2="94" y2="40" stroke="${C.b}" stroke-width="2" stroke-linecap="round"/></g>
+    ${[48, 58, 68, 78].map((y, i) => `<g class="k-appear" ${d(.3 + i * .2)}><rect x="14" y="${y}" width="10" height="6" rx="1.5" fill="${C.k}"/><rect x="28" y="${y}" width="${[52, 44, 58, 38][i]}" height="6" rx="2" fill="${i === 1 ? C.b : C.m}"/></g>`).join('')}
+    <path class="k-appear" ${d(1.1)} d="M110 54 h16 m-6 -6 l6 6 l-6 6" fill="none" stroke="${C.b}" stroke-width="2.5" stroke-linecap="round"/>
+    <rect x="132" y="38" width="22" height="30" rx="3" fill="${C.n}"/>
+    ${[44, 51, 58].map(y => `<rect x="136" y="${y}" width="14" height="3" rx="1.5" fill="${C.s}"/>`).join('')}
+    <g class="k-pop" ${d(1.5)}><circle cx="143" cy="22" r="8" fill="#f3cf7a"/><path d="M143 17 l1.6 3.4 3.7 .5 -2.7 2.6 .7 3.7 -3.3 -1.8 -3.3 1.8 .7 -3.7 -2.7 -2.6 3.7 -.5z" fill="#fff"/></g>`);
+
+// 영업·매장관리: 매장(차양) 안 진열 상품이 채워지고, 고객 응대 → 판매(₩) → 매출 막대가 올라감
+ANIMS.storeSales = svg(`
+    <path d="M8 26 h82 l-6 -12 h-70 z" fill="${C.n}"/>
+    ${[0, 1, 2, 3, 4, 5].map(i => `<rect x="${10 + i * 13}" y="26" width="13" height="6" fill="${i % 2 ? '#fff' : C.b}"/>`).join('')}
+    <rect x="12" y="32" width="74" height="56" fill="#fff" stroke="${C.m}"/>
+    <line x1="16" y1="52" x2="82" y2="52" stroke="${C.m}" stroke-width="2"/>
+    ${[0, 1, 2, 3].map(i => `<rect class="k-pop" ${d(i * .15)} x="${20 + i * 15}" y="40" width="10" height="11" rx="1.5" fill="${[C.s, C.k, C.b, C.k][i]}"/>`).join('')}
+    <circle cx="34" cy="64" r="5" fill="#f3d9b8"/><rect x="28" y="70" width="12" height="16" rx="4" fill="${C.n}"/>
+    <circle cx="64" cy="64" r="5" fill="#f3d9b8"/><rect x="58" y="70" width="12" height="16" rx="4" fill="${C.s}"/>
+    <g class="k-pop" ${d(.7)}><circle cx="49" cy="64" r="6" fill="#f3cf7a"/><text x="49" y="67" text-anchor="middle" font-size="7" font-weight="700" fill="#fff">₩</text></g>
+    <line x1="104" y1="86" x2="154" y2="86" stroke="${C.m}" stroke-width="2"/>
+    ${[0, 1, 2, 3].map(i => `<rect class="k-grow" ${d(.9 + i * .15)} x="${108 + i * 12}" y="${86 - [16, 26, 34, 46][i]}" width="8" height="${[16, 26, 34, 46][i]}" rx="1.5" fill="${i === 3 ? C.b : C.s}"/>`).join('')}
+    <path class="k-draw" ${d(1.4)} style="--len:60" d="M110 64 L122 54 L134 48 L146 34" fill="none" stroke="${C.n}" stroke-width="2" stroke-linecap="round"/>`);
+
+// 상품 개선안: 100계정 묶음 상자가 25건 상자 4개로 나뉘고 → 학원 건물로 전달 → 체크
+ANIMS.bundle = svg(`
+    <rect x="4" y="34" width="34" height="32" rx="3" fill="${C.n}"/>
+    <text x="21" y="54" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">100</text>
+    <path class="k-draw" ${d(.3)} style="--len:16" d="M42 50 h12" stroke="${C.k}" stroke-width="2" stroke-linecap="round"/>
+    <path class="k-pop" ${d(.5)} d="M52 45 l5 5 l-5 5" fill="none" stroke="${C.k}" stroke-width="2" stroke-linecap="round"/>
+    ${[0, 1, 2, 3].map(i => `<g class="k-pop" ${d(.6 + i * .15)}><rect x="${62 + (i % 2) * 20}" y="${31 + Math.floor(i / 2) * 20}" width="16" height="16" rx="2" fill="${C.s}"/><text x="${70 + (i % 2) * 20}" y="${42 + Math.floor(i / 2) * 20}" text-anchor="middle" font-size="7" font-weight="700" fill="#fff">25</text></g>`).join('')}
+    <path class="k-draw" ${d(1.3)} style="--len:16" d="M104 50 h12" stroke="${C.k}" stroke-width="2" stroke-linecap="round"/>
+    <path class="k-pop" ${d(1.4)} d="M114 45 l5 5 l-5 5" fill="none" stroke="${C.k}" stroke-width="2" stroke-linecap="round"/>
+    ${[0, 1].map(i => `<g class="k-pop" ${d(1.5 + i * .2)}><path d="M${124 + i * 16} 40 l7 -7 l7 7 z" fill="${C.b}"/><rect x="${125 + i * 16}" y="40" width="12" height="16" fill="#fff" stroke="${C.b}"/><rect x="${129 + i * 16}" y="48" width="4" height="8" fill="${C.b}"/></g>`).join('')}
+    <text class="k-pop" ${d(1.8)} x="139" y="68" text-anchor="middle" font-size="7" fill="${C.n}">학원</text>
+    <g class="k-pop" ${d(2)}><circle cx="139" cy="80" r="6" fill="${C.b}"/><path d="M136 80 l2 2 l4 -4" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></g>`);
+
+const ROLE_ANIM = {
+  '장병 급여 지급':         { a: 'payroll',    d: '경리부 급여계원으로 2만 장병 급여(각종 수당 포함) 지급' },
+  '연가보상비 검색 프로그램': { a: 'leaveSearch', d: '검색 프로그램 구축으로 인한 담당 참모 사단장 표창' },
+  '시장조사':               { a: 'research',   d: '프로젝트 목표에 맞는 시장조사, SWOT 분석에 맞춘 내·외부 환경분석' },
+  '정부과제 수행':          { a: 'gov',        d: '정부지원사업 LINC+ 프로젝트' },
+  '회계기반의 업무처리 구축': { a: 'grad',     d: '경영학, 회계학 복수전공' },
+  '영업·매장관리':          { a: 'storeSales', d: '현장 세일즈 및 매장관리' },
+  '액션플랜 생성':          { a: 'plan',       d: '' },
+  '영업지표 확인':          { a: 'salesKpi',   d: '영업지표 모니터링' },
+  '상품 개선안 제출':       { a: 'bundle',     d: '100계정 판매 → 25건씩 판매 구조로 학원 대상 판매 촉진' },
+  '지점 통합·규정 정립':    { a: 'merge',      d: '지점별 운영 → 규정 통일화, 최종 15지점 중 8지점 통합' },
+  '물류센터 개편':          { a: 'logistics',  d: '개별 물류센터 → 1허브센터 물류시스템 기획' },
+  '신사업 기획':            { a: 'idea',       d: '교육·영업 병합 신사업, EPA 사원 선발 및 운영' },
+  '영업기획안 작성':        { a: 'writeDoc',   d: '영업 학판 평면매대 기획안 작성' },
+  'BI 보고서 작성':         { a: 'bi',         d: '10년 평면매대 누적판매현황 보고서 (Tableau·PPT)' },
+  '상품 시뮬레이터 작성':   { a: 'simulator',  d: '48개월 손해율 포캐스트 모델, 단말기 잔가 시뮬레이터' },
+  'KPI 관리·정산':          { a: 'settle',     d: '협력사별 운영비 정산, 매출현황 분석 및 Reporting' },
+  '단말기 시세 모니터링':   { a: 'phone',      d: '284개 모델·17,300여건 시세 추적, 월별 감가비율 산출' },
+  'KPI 관리체계 구축':      { a: 'target',     d: '협업툴 대신 엑셀 관리체계 구축, 외주 대비 0.3억 절감' },
+  '영업 SOP 작성':          { a: 'sop',        d: '영업사원 프로세스 정립, 초안 작성 완료' },
+  '손익 PL·Forecast 작성':  { a: 'pl',         d: '관리회계 기반 손익 PL, 센터장 예측 자료 취합 Forecast' },
+  '태블로 대시보드 수정':   { a: 'dashEdit',   d: 'BI 작성 프로세스 확인 및 대시보드 수정 지원' },
+  '기준 설계 (노션·md)':    { a: 'writeDoc',   d: '노션에 기준을 정리하고 md 파일로 생성 기준 확정' },
+  'HTML 화면 구현':         { a: 'htmlDash',   d: 'AI로 캐릭터 flow·애니메이션·세부 설명 3단 화면 구현' },
+  '자료 대조 검증':         { a: 'gov',        d: '포트폴리오·이력서·경력기술서와 대조해 오기 확인' },
+};
+
+const GAP = 100;        // 지점 사이 거리(원본 픽셀) — 한 구간 약 1.7초
+const START_RUN = 120;  // 출발점에서 첫 지점까지 걸어가는 거리
+
+// ───────── 스프라이트 (한 칸 48x48) ─────────
+// 이동 중: 16x16 달리기, 오른쪽 옆모습(3번째 줄) / 멈춤: 16x16 서 있기, 정면(1번째 줄)
+const CELL = 48;
+const RUN  = { img: sheet('data:image/png;base64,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'),  row: 2, frames: 6, fps: 10, speed: 60 };  // 이동 속도(원본 px/초), 다리 움직임도 맞춰 빠르게
+const IDLE = { img: sheet('data:image/png;base64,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'), row: 0, frames: 4, fps: 5 };
+function sheet(src) { const i = new Image(); i.src = src; return i; }  // 이미지는 이 파일 안에 내장 (sprites 폴더 불필요)
+
+STOPS.forEach((s, i) => s.x = i * GAP);
+
+const scene = document.getElementById('scene');
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const CHAR_SCALE = 5;   // 캐릭터 크기 고정 (원본 1px → 5px)
+const bubble = document.getElementById('bubble');
+const progressEl = document.getElementById('progress');
+const nextBtn = document.getElementById('next');
+const prevBtn = document.getElementById('prev');
+const bottom = document.getElementById('bottom');
+
+// ───────── 아래 박스 그리기 ─────────
+const list = items => `<ul>${items.map(t => `<li>${t}</li>`).join('')}</ul>`;
+// 원문에 있는 항목만 칸으로 표시 (문자열은 그대로, 배열은 목록으로)
+// 5칸(목표·본인 역할·기술(스킬)·과정·결과)을 항상 같은 순서로 표시. 원문에 없는 칸은 흐리게 '내용 보완 예정'
+const section = (n, k, v) => `<div class="section${v ? '' : ' none'}"><h6><span class="sn">${n}</span>${k}</h6>${
+  v ? (Array.isArray(v) ? list(v) : `<p>${v}</p>`) : '<p>내용 보완 예정</p>'}</div>`;
+const CIRCLED = '①②③④⑤⑥⑦⑧⑨';
+// 해결방법 칸의 한 줄: '문제 :' / '해결방법 :' + 내용 (카드의 problem·solution 값, 비어 있으면 '내용 보완 예정')
+const solRow = (k, v) => `<div class="sol-row${v ? '' : ' none'}"><b>${k} :</b>${
+  v ? (Array.isArray(v) ? list(v) : `<p>${v}</p>`) : '<p>내용 보완 예정</p>'}</div>`;
+
+// i: 정거장, k: 보여줄 프로젝트 번호(0부터, 기본 ①)
+function showDetail(i, k = 0) {
+  if (i < 0) { bottom.innerHTML = ''; return; }
+  const s = STOPS[i], projects = PROJECTS[i];
+  const title = `<h3 class="card-title"><span class="stop-name">${s.year}</span>${s.full || s.label}</h3>`;
+  if (!projects) { bottom.innerHTML = `<div class="head-row">${title}</div><p class="empty">세부 내용 작성 예정</p>`; return; }
+  const tabs = projects.map((p, n) =>
+    `<button class="tab${n === k ? ' on' : ''}" data-k="${n}"><span class="no">${CIRCLED[n]}</span>${p.name}</button>`).join('');
+  const p = projects[k];
+  bottom.innerHTML = `<div class="head-row">${title}<div class="tabs">${tabs}</div></div>
+    <div class="project">
+      <h4>${CIRCLED[k]} ${p.name}${p.noSolution ? '' : '<button class="sol-btn" type="button">해결방법</button>'}</h4>
+      ${p.noSolution ? '' : `<div class="sol-box">${solRow('문제', p.problem)}${solRow('해결방법', p.solution)}</div>`}
+      <div class="sections">${section(1, '목표', p.goal)}${section(2, '본인 역할', p.role)}${section(3, '기술(스킬)', p.skill)}${section(4, '과정', p.process)}${section(5, '결과', p.result)}</div>
+    </div>`;
+  bottom.querySelectorAll('.tab').forEach(b => b.onclick = () => showDetail(i, +b.dataset.k));
+  // 해결방법 버튼: 누르면 제목 아래 해결방법 칸이 열리고, 다시 누르면 닫힘
+  const solBtn = bottom.querySelector('.sol-btn');
+  if (solBtn) solBtn.onclick = () => {
+    const open = bottom.querySelector('.sol-box').classList.toggle('open');
+    solBtn.classList.toggle('on', open);
+  };
+  bottom.scrollTop = 0;
+}
+
+// ───────── 오른쪽 박스 그리기 ─────────
+// 정거장에 도착하면 말풍선의 역할마다 한 줄씩(그림 + 설명) 차례로 나타남
+const insight = document.getElementById('insight');
+let insTimers = [];
+
+// 목록형 카드: 역할마다 한 줄을 만들고, ① 열림 → 닫힘 → ② 열림 … 순서로 자동 반복
+// 줄(제목)을 누르면 그 카드가 바로 열리고, 거기서부터 다시 자동 반복
+const INS_SHOW = 5000;   // 카드 1장이 열려 있는 시간 (ms)
+function showInsight(i) {
+  insTimers.forEach(clearTimeout); insTimers = [];
+  if (i < 0) { insight.innerHTML = ''; insight.classList.remove('cards'); return; }
+  const roles = STOPS[i].roles;
+  // 3개 이하이고 칸이 충분히 넓으면 펼친 카드형, 4개 이상이거나 화면이 좁으면 기존 목록형(접었다 폈다)
+  const cardMode = roles.length <= 3 && insight.clientWidth >= roles.length * 150;
+  insight.classList.toggle('cards', cardMode);
+  const animOf = n => ANIMS[(ROLE_ANIM[roles[n]] || {}).a] || '';
+  insight.innerHTML = roles.map((r, n) => {
+    const m = ROLE_ANIM[r] || {};
+    return `<div class="role-row" data-k="${n}">
+      <div class="hd" title="${r}"><span class="no">${CIRCLED[n]}</span><span class="nm">${r}</span><span class="arrow">▼</span></div>
+      <div class="bd"><div class="anim"></div><div class="txt">${m.d ? `<p title="${m.d}">${m.d}</p>` : ''}</div></div>
+    </div>`;
+  }).join('');
+  const rows = [...insight.querySelectorAll('.role-row')];
+  const open = k => {
+    insTimers.forEach(clearTimeout); insTimers = [];
+    // 왼쪽 말풍선에서도 같은 항목을 강조
+    const ul = bubble.querySelector('ul');
+    ul.classList.add('linked');
+    ul.querySelectorAll('li').forEach((li, n) => li.classList.toggle('on', n === k));
+    rows.forEach((row, n) => {
+      row.classList.toggle('open', n === k);
+      // 열릴(차례가 된) 때마다 그림을 새로 넣어 애니메이션이 처음부터 다시 재생되게 함
+      // 카드형에서는 차례가 아닌 카드도 그림을 멈춘 채로 흐리게 보여줌
+      if (n === k || !cardMode) row.querySelector('.anim').innerHTML = n === k ? animOf(n) : '';
+    });
+    if (rows.length > 1) insTimers.push(setTimeout(() => open((k + 1) % rows.length), INS_SHOW));
+  };
+  if (cardMode) rows.forEach((row, n) => row.querySelector('.anim').innerHTML = animOf(n));
+  rows.forEach((row, n) => (cardMode ? row : row.querySelector('.hd')).onclick = () => open(n));
+  insTimers.push(setTimeout(() => open(0), 150));
+}
+
+// ───────── 진행 ─────────
+// current: 지금 서 있는 정거장 / target: 가는 중인 정거장 / reached: 지금까지 가 본 가장 먼 정거장
+// facing: 1 = 오른쪽(다음), -1 = 왼쪽(이전)
+let worldX, current, target, reached, facing, state, animTime;
+
+function showBubble(i) {
+  const ul = bubble.querySelector('ul');
+  ul.className = '';
+  ul.innerHTML = STOPS[i].roles.map(r => `<li>${r}</li>`).join('');
+  bubble.classList.add('show');
+  showDetail(i);
+  showInsight(i);
+  progressEl.textContent = `${i + 1} / ${STOPS.length}`;
+  nextBtn.disabled = false;
+  prevBtn.disabled = i === 0;
+  nextBtn.textContent = i === STOPS.length - 1 ? '처음부터 ↺' : '다음 ▶';
+  renderMiles();
+}
+
+// 마일스톤 그리기: 지금 정거장은 남색, 지나온 정거장은 파랑, 걸어가는 중에는 누를 수 없음
+const milesEl = document.getElementById('miles');
+milesEl.innerHTML = STOPS.map((s, i) => (i ? '<span class="ln"></span>' : '') +
+  `<button class="m" data-i="${i}" data-tip="${s.year} ${s.label}" aria-label="${s.year} ${s.label}"></button>`).join('');
+const mDots = [...milesEl.querySelectorAll('.m')], mLines = [...milesEl.querySelectorAll('.ln')];
+function renderMiles() {
+  mDots.forEach((b, i) => { b.classList.toggle('on', i === current); b.classList.toggle('done', i < current); });
+  mLines.forEach((l, i) => l.classList.toggle('done', i + 1 <= current));
+  milesEl.classList.toggle('busy', state !== 'stopped');
+}
+// 마일스톤을 누르면 걷지 않고 그 정거장으로 바로 이동
+function jumpTo(i) {
+  worldX = STOPS[i].x;
+  facing = i >= current ? 1 : -1;
+  current = target = i;
+  reached = Math.max(reached, i);
+  state = 'stopped';
+  animTime = 0;
+  showBubble(i);
+}
+mDots.forEach((b, i) => b.onclick = () => { if (state === 'stopped' && i !== current) jumpTo(i); });
+
+function goTo(i) {
+  target = i;
+  facing = STOPS[i].x >= worldX ? 1 : -1;
+  state = 'running';
+  animTime = 0;
+  bubble.classList.remove('show');
+  nextBtn.disabled = prevBtn.disabled = true;
+  renderMiles();
+}
+
+function next() {
+  if (state !== 'stopped') return;
+  if (current === STOPS.length - 1) return start();
+  goTo(current + 1);
+}
+
+function prev() {
+  if (state !== 'stopped' || current <= 0) return;
+  goTo(current - 1);
+}
+
+// 첫 화면: 출발점에 캐릭터가 서서 인사 → '다음'을 누르면 첫 정거장으로 출발
+const INTRO = ['안녕하세요, 지원자 정준한입니다.', '아래 <span class="key">다음 ▶</span> 키를 눌러 진행 부탁드립니다.'];
+// 첫 화면 오른쪽 안내 문구
+const GUIDE_RIGHT = `<div class="guide"><b>정거장에 도착하면 이곳에 업무가 하나씩 열립니다</b>
+  <div>왼쪽 말풍선의 업무를 그림과 한 줄 설명으로 보여드려요.<br>① 열림 → 닫힘 → ② 열림 순서로 자동으로 넘어가고, 제목을 누르면 바로 열립니다.</div></div>`;
+// 사용법 팝업: 커리어 타임라인 다루는 방법 애니메이션
+const GUIDE_FLOW = `<div class="demo still">
+  <div class="fdemo">
+    <div class="gl"></div>
+    ${[40, 110, 180, 250, 320].map((x, n) => `<span class="st" style="left:${x}px"></span><span class="yr" style="left:${x}px">${['~2011', '~2018', '~2019', '~2021', 'NOW'][n]}</span>`).join('')}
+    <div class="ch"><i></i><b></b></div>
+    <div class="ms"><em></em><s></s><em></em><s></s><em></em><s></s><em></em><s></s><em></em></div>
+    <div class="bt"><span>◀ 이전</span><span class="nx">다음 ▶</span></div>
+    <div class="hd2">👆</div>
+    <div class="fmap"><div class="mp"><i class="here">여기</i><i></i><i class="wide"></i></div><p>해당 자료는 <b>커리어 타임라인</b>으로 동작합니다</p></div>
+  </div>
+  <div>
+  <ol class="demo-steps">
+    <li><b>1</b><span class="demo-key">다음 ▶</span>을 누르면 캐릭터가 다음 정거장으로 걸어갑니다</li>
+    <li><b>2</b><span class="demo-key">◀ 이전</span>을 누르면 이전 정거장으로 돌아갑니다</li>
+    <li><b>3</b>왼쪽 아래 점을 누르면 그 정거장으로 바로 이동합니다</li>
+  </ol><button class="demo-play" type="button">▶ 설명 보기</button></div></div>`;
+// 첫 화면 아래 안내: 프로젝트 카드 보는 방법 애니메이션
+const GUIDE_BOTTOM = `<div class="demo still">
+  <div class="demo-box">
+    <div class="demo-tabs"><span class="t1">① 프로젝트</span><span class="t2">② 프로젝트</span><span>③ …</span></div>
+    <div class="demo-hand">👆</div>
+    <div class="demo-title">② 프로젝트 <span class="demo-sol-btn">해결방법</span></div>
+    <div class="demo-sol"><div><b>문제 :</b><i style="width:70%"></i></div><div><b>해결방법 :</b><i style="width:55%"></i></div></div>
+    <div class="demo-rows">${['목표', '본인 역할', '기술(스킬)', '과정', '결과'].map((k, n) =>
+      `<div class="demo-row">${k}<i style="width:${[70, 90, 60, 85, 50][n]}%"></i></div>`).join('')}</div>
+  </div>
+  <div>
+  <ol class="demo-steps">
+    <li><b>1</b>정거장에 도착하면 이곳에 프로젝트 카드가 열립니다</li>
+    <li><b>2</b>프로젝트가 여러 개면 ①②③ 탭을 눌러 바꿔 봅니다</li>
+    <li><b>3</b>목표 → 본인 역할 → 기술(스킬) → 과정 → 결과 순서로 읽습니다</li>
+    <li><b>4</b>제목 옆 <span class="demo-key">해결방법</span>을 누르면 문제와 해결방법을 볼 수 있습니다</li>
+  </ol><button class="demo-play" type="button">▶ 설명 보기</button></div></div>`;
+// 안내 애니메이션의 손가락이 화면 크기와 상관없이 ② 탭 → [해결방법] 버튼을 정확히 누르도록 위치 계산
+// 사용법 팝업 열기·닫기
+const guidePop = document.getElementById('guide-pop');
+guidePop.querySelector('.gp-body').innerHTML = GUIDE_FLOW;
+// [▶ 설명 보기]를 누르면 애니메이션 시작, 다시 누르면 멈춘 그림으로 (아래 칸·팝업 공통)
+function bindPlay(root, onPlay) {
+  const btn = root.querySelector('.demo-play'), demo = root.querySelector('.demo');
+  const set = still => { demo.classList.toggle('still', still); btn.classList.toggle('on', !still);
+    btn.textContent = still ? '▶ 설명 보기' : '■ 멈추기'; if (!still && onPlay) onPlay(); };
+  btn.onclick = () => set(!demo.classList.contains('still'));
+  return set;
+}
+const setGuidePlay = bindPlay(guidePop);
+function openGuide() { setGuidePlay(true); guidePop.classList.add('show'); }
+function closeGuide() { guidePop.classList.remove('show'); }
+guidePop.querySelector('.gp-x').onclick = guidePop.querySelector('.gp-ok').onclick = closeGuide;
+guidePop.onclick = e => { if (e.target === guidePop) closeGuide(); };
+document.getElementById('help-btn').onclick = openGuide;
+function aimDemoHand() {
+  const h = bottom.querySelector('.demo-hand'); if (!h) return;
+  const anim = h.style.animation; h.style.animation = 'none';
+  const hr = h.getBoundingClientRect();
+  const t2 = bottom.querySelector('.demo-tabs .t2').getBoundingClientRect();
+  const sb = bottom.querySelector('.demo-sol-btn').getBoundingClientRect();
+  h.style.setProperty('--tx', (t2.left + t2.width / 2 - hr.left - hr.width / 2) + 'px');
+  h.style.setProperty('--sx', (sb.left + sb.width / 2 - hr.left - hr.width / 2) + 'px');
+  h.style.setProperty('--sy', (sb.top + sb.height * .6 - hr.top) + 'px');
+  h.style.animation = anim;
+}
+function start() {  worldX = -START_RUN; current = -1; reached = -1;
+  state = 'stopped'; facing = 1; animTime = 0;
+  showDetail(-1);
+  showInsight(-1);
+  insight.innerHTML = GUIDE_RIGHT;
+  bottom.innerHTML = GUIDE_BOTTOM;
+  bindPlay(bottom, aimDemoHand);
+  const ul = bubble.querySelector('ul');
+  ul.className = 'intro';
+  ul.innerHTML = INTRO.map(t => `<li>${t}</li>`).join('');
+  bubble.classList.add('show');
+  progressEl.textContent = '';
+  renderMiles();
+  nextBtn.disabled = false;
+  prevBtn.disabled = true;
+  nextBtn.textContent = '다음 ▶';
+}
+
+function resize() {
+  canvas.width = scene.clientWidth * devicePixelRatio;
+  canvas.height = scene.clientHeight * devicePixelRatio;
+}
+addEventListener('resize', () => { resize(); aimDemoHand(); });
+resize();
+
+nextBtn.onclick = next;
+prevBtn.onclick = prev;
+addEventListener('keydown', e => {
+  // 사용법 팝업이 열려 있으면 Enter·Space·Esc는 팝업 닫기만
+  if (guidePop.classList.contains('show')) {
+    if (['Enter', 'Space', 'Escape'].includes(e.code)) { e.preventDefault(); closeGuide(); }
+    return;
+  }
+  if (e.code === 'ArrowRight' || e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); next(); }
+  if (e.code === 'ArrowLeft') { e.preventDefault(); prev(); }
+});
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, 0.1);
+  last = now;
+  animTime += dt;
+
+  if (state === 'running') {
+    worldX += facing * RUN.speed * dt;
+    const tx = STOPS[target].x;
+    if ((facing > 0 && worldX >= tx) || (facing < 0 && worldX <= tx)) {
+      worldX = tx;
+      current = target;
+      reached = Math.max(reached, current);
+      state = 'stopped';
+      animTime = 0;
+      showBubble(current);
+    }
+  }
+
+  const dpr = devicePixelRatio;
+  const scale = CHAR_SCALE * dpr;   // 원본 1px → 화면 px
+  const W = canvas.width, H = canvas.height;
+  // 선 아래 글자(연도·회사)가 아래쪽 버튼(크기·다음)에 가리지 않도록 높이를 정함
+  const labelH = 4 * scale + 2.7 * Math.max(12 * dpr, 2.6 * scale);
+  const groundY = Math.round(Math.min(H * 0.78, H - 44 * dpr - labelH));
+  const charX = W * 0.35;
+  const toScreenX = wx => charX + (wx - worldX) * scale;
+
+  ctx.clearRect(0, 0, W, H);
+
+  // 땅 + 길 선 (평지)
+  ctx.fillStyle = '#eceef2';
+  ctx.fillRect(0, groundY, W, H - groundY);
+  ctx.fillStyle = '#2d3440';
+  const lw = Math.max(2, Math.round(scale * 0.6));
+  ctx.fillRect(0, groundY - lw / 2, W, lw);
+
+  // 선 아래 표지: 눈금 + 연도 + 회사 성격
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  const fs = Math.max(12 * dpr, 2.6 * scale);
+  STOPS.forEach((s, i) => {
+    const x = toScreenX(s.x);
+    if (x < -400 * dpr || x > W + 400 * dpr) return;
+    const done = i <= reached;   // 한 번 지나간 정거장은 진하게 유지 (이전으로 돌아가도)
+    ctx.fillStyle = done ? '#2d3440' : '#b4bcc7';
+    ctx.fillRect(Math.round(x - lw / 2), groundY, lw, Math.round(3 * scale));
+    ctx.font = `700 ${fs * 1.1}px system-ui, "Malgun Gothic", sans-serif`;
+    ctx.fillStyle = done ? '#4a6fa5' : '#b4bcc7';
+    ctx.fillText(s.year, x, groundY + 4 * scale);
+    ctx.font = `500 ${fs}px system-ui, "Malgun Gothic", sans-serif`;
+    ctx.fillStyle = done ? '#1f2633' : '#b4bcc7';
+    ctx.fillText(s.label, x, groundY + 4 * scale + fs * 1.55);
+  });
+
+  // 출발점 표시
+  const sx = toScreenX(-START_RUN);
+  if (sx > -200 * dpr) {
+    ctx.fillStyle = '#b4bcc7';
+    ctx.fillRect(Math.round(sx - lw / 2), groundY, lw, Math.round(3 * scale));
+    ctx.font = `700 ${fs * 1.1}px system-ui, "Malgun Gothic", sans-serif`;
+    ctx.fillText('출발', sx, groundY + 4 * scale);
+  }
+
+  // 캐릭터
+  const a = state === 'running' ? RUN : IDLE;
+  if (a.img.complete && a.img.naturalWidth) {
+    const f = Math.floor(animTime * a.fps) % a.frames;
+    ctx.imageSmoothingEnabled = false;
+    // 왼쪽(이전)으로 갈 때는 오른쪽 옆모습을 좌우 반전해서 그림
+    const flip = state === 'running' && facing < 0;
+    ctx.save();
+    ctx.translate(Math.round(charX), 0);
+    if (flip) ctx.scale(-1, 1);
+    ctx.drawImage(a.img, f * CELL, a.row * CELL, CELL, CELL,
+      Math.round(-CELL * scale / 2), Math.round(groundY - CELL * scale + scale * 0.3),
+      CELL * scale, CELL * scale);
+    ctx.restore();
+  }
+
+  // 말풍선: 캐릭터 머리 위, 장면 밖으로 나가지 않게 하고 꼬리만 캐릭터를 가리킴
+  const sceneW = scene.clientWidth;
+  const headX = charX / dpr, half = bubble.offsetWidth / 2, pad = 8;
+  const boxX = Math.min(Math.max(headX, half + pad), sceneW - half - pad);
+  bubble.style.left = boxX + 'px';
+  bubble.style.setProperty('--tail', (headX - boxX + half) + 'px');
+  // 16x16 캐릭터 머리 끝(땅에서 16px) 바로 위에 꼬리가 닿도록 (꼬리 길이 약 10px)
+  bubble.style.top = Math.max((groundY - 16 * scale) / dpr - 12, bubble.offsetHeight + 6) + 'px';
+
+  requestAnimationFrame(frame);
+}
+
+// 저장 버튼: '다른 이름으로 저장' 창을 열어 이 페이지(HTML 파일 하나)를 원하는 이름·위치로 저장
+document.getElementById('save-btn').onclick = async () => {
+  const name = '커리어 타임라인.html';
+  const blob = new Blob([PAGE_SOURCE], { type: 'text/html' });
+  if (window.showSaveFilePicker) {
+    try {
+      const h = await showSaveFilePicker({ suggestedName: name, types: [{ description: 'HTML 파일', accept: { 'text/html': ['.html'] } }] });
+      const w = await h.createWritable(); await w.write(blob); await w.close();
+      return;
+    } catch (e) { if (e.name === 'AbortError') return; }   // 취소하면 아무것도 안 함
+  }
+  // 저장 창을 지원하지 않는 브라우저: 파일 이름을 물어본 뒤 다운로드
+  let n = prompt('저장할 파일 이름', name); if (!n) return;
+  if (!/\.html?$/i.test(n)) n += '.html';
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = n; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+start();
+openGuide();   // 처음 열 때 사용법 팝업 한 번 띄움
+requestAnimationFrame(frame);
+</script></body></html>
